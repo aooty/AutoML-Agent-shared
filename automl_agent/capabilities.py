@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .scoring.metrics import TASK_CLASSIFICATION, TASK_REGRESSION
+from .scoring.metrics import METRICS, TASK_CLASSIFICATION, TASK_REGRESSION
 from .scoring.splits import TEST_FRACTION, TRAIN_SHARE, VAL_SHARE, row_counts
 
 # --- Role: capability records ---------------------------------------------------------
@@ -66,7 +66,9 @@ _CLASS_WEIGHT = (
     "0..n_classes-1 in the order of the card's `class_balance` — or xgboost's "
     "`scale_pos_weight`, where that estimator supports it. `'balanced'` is one point on this "
     "lever, not the best one: it pins the ratio at the class frequency. A map that does not "
-    "cover every class exactly once is dropped into `dropped_hyperparams`. "
+    "cover every class exactly once is dropped into `dropped_hyperparams`."
+)
+_CLASS_WEIGHT_CUT = (
     "It is not the only way to move the operating point — `tune_threshold` moves the cut "
     "directly — and the two are alternatives on the same axis rather than a pair to stack. "
     "Reweighting changes the fit, so it moves the ranking as well as the cut and its effect on "
@@ -78,8 +80,9 @@ _SUBSAMPLE = "Cut the training set with `train_subsample` (a float strictly betw
 
 _PREPROCESSING = (
     "Impute and scale as the plan's `preprocessing` block asks, falling back to the dataset "
-    "card's: `impute` as one of `median`, `mean` or `most_frequent`, applied to every column "
-    "with one strategy, and `scale` (standardisation) for scale-sensitive families only. "
+    "card's: `impute` as one of `median`, `mean` or `most_frequent`, and `scale` "
+    "(standardisation) for scale-sensitive families only. These flags apply to every column with "
+    "one setting; the `pipeline` form below names columns per step. "
     "`impute` as `none` removes the imputer so the model splits on NaN itself — available "
     "for `hist_gbdt` and `xgboost` only, and any other family is put back on `median`. "
     "Each attempt reports the pipeline that was really built in `applied_preprocessing`, so "
@@ -89,8 +92,8 @@ _MISSINGNESS = (
     "Turn missingness into columns, both booleans and both applied before imputation: "
     "`missing_indicator` appends one 0 or 1 column per input column, and `missing_count` "
     "appends a single column holding how many of that row's fields were not measured. "
-    "`missing_indicator` covers every column or none — there is no naming a subset of the "
-    "high-missing ones. "
+    "As a flag `missing_indicator` covers every column; as a `pipeline` step it covers the "
+    "columns the step names. "
     "`missing_count` is the one a NaN-splitting family cannot already express — its splits "
     "are per column, and this aggregates across them. "
     "Handed to a family that splits on NaN natively under `impute: none`, `missing_indicator` "
@@ -117,11 +120,14 @@ _CALIBRATION_DIAGNOSTICS = (
     "under 50 rows because that estimator is biased upward on few rows; its absence means "
     "not measured, not fine. There is no recalibration lever here — nothing refits or rescales "
     "the probabilities, so do not propose `CalibratedClassifierCV` or a Platt scaling of them. "
-    "Moving the *cut* over unchanged probabilities is a different thing and is available "
-    "(`tune_threshold`); it does not fix calibration, and neither `brier` nor "
-    "`calibration_error` will move when it is used. What the two numbers are for is reading a "
+    "What the two numbers are for is reading a "
     "shortfall: a model can rank well and still be systematically overconfident, and no metric "
     "in the registry would show it."
+)
+_CALIBRATION_CUT = (
+    "Moving the *cut* over unchanged probabilities is a different thing and is available "
+    "(`tune_threshold`); it does not fix calibration, and neither `brier` nor "
+    "`calibration_error` will move when it is used."
 )
 _PIPELINE_SPEC = (
     "Take an ordered `pipeline` — a list of steps, each naming the columns it applies to — "
@@ -214,7 +220,8 @@ _REGRESSION_SCORING = _scoring_protocol(
     "one fixed order."
 )
 
-# Order carries meaning
+# Order carries meaning. Entries in ``CUT_ONLY`` (and the cut tails below) are about the decision
+# threshold, so they are stated only where it can move: a binary target scored on labels.
 CAN: tuple[str, ...] = (
     _ONE_ESTIMATOR,
     _HYPERPARAMS,
@@ -230,6 +237,8 @@ CAN: tuple[str, ...] = (
     _CALIBRATION_DIAGNOSTICS,
     _LEVER_AXES,
 )
+CUT_ONLY = frozenset({_CUT_DIAGNOSTICS, _THRESHOLD_TUNING, _LEVER_AXES})
+CUT_TAILS = {_CLASS_WEIGHT: _CLASS_WEIGHT_CUT, _CALIBRATION_DIAGNOSTICS: _CALIBRATION_CUT}
 
 REGRESSION_CAN: tuple[str, ...] = (
     _ONE_ESTIMATOR,
@@ -324,8 +333,7 @@ CANNOT: tuple[Capability, ...] = (
         instead=(
             "read `brier` and `calibration_error`, which are reported on every binary attempt: "
             "the miscalibration is measured for you, it just is not corrected. Ranking metrics "
-            "(`roc_auc`, `pr_auc`) are calibration-free anyway, and the threshold that "
-            "calibration would inform is not tunable here either"
+            "(`roc_auc`, `pr_auc`) are calibration-free anyway"
         ),
         markers=(
             "calibratedclassifiercv",
@@ -363,19 +371,16 @@ CANNOT: tuple[Capability, ...] = (
     ),
     Capability(
         name="per_column_preprocessing",
-        summary="Assemble your own column transformer, or scale and encode per column.",
+        summary="Assemble your own column transformer, or re-encode columns.",
         instead=(
-            "imputation *is* per column — a `pipeline` step takes `groups`, and the CAN list "
-            "above states the shape. What is still one decision for the whole matrix is "
-            "scaling, and re-encoding is not available at all. So name the columns whose "
-            "imputation differs; do not describe a transformer to build"
+            "the `preprocessing` flags apply to every column, and a `pipeline` step names its "
+            "columns — `impute` (with `groups`), `scale`, `missing_indicator` and `interactions` "
+            "all take `columns`, as the CAN list above states. Re-encoding is not available at "
+            "all. So name the columns in a pipeline step; do not describe a transformer to build"
         ),
         markers=(
-            # Name the missing object; per-column imputation is supported.
+            # Name the missing object; per-column steps are supported.
             "columntransformer",
-            "column-specific scal",
-            "per-column scal",
-            "per column scal",
             "re-encode",
         ),
     ),
@@ -487,13 +492,29 @@ _CLAUSE_BREAK = re.compile(r"[.;:!?,()\[\]\n]")
 # --- Role: prompt rendering -----------------------------------------------------------
 
 
-def describe(task: str | None = None) -> str:
+def threshold_applies(card: Any, goal: Any, default_metric: str = "f1") -> bool:
+    """threshold_applies | Prompt rendering: the decision threshold can move this run's goal metric.
+
+    A binary target, and a goal metric scored on labels — ``roc_auc``/``pr_auc`` read only the
+    probabilities, and multiclass and regression have no single cut (``scripts.train`` declines both).
+    """
+    metric = str(dict(goal or {}).get("metric") or default_metric)
+    spec = METRICS.get(metric) or METRICS["f1"]
+    return str(dict(card or {}).get("task")) == "binary_classification" and not spec.needs_proba
+
+
+def describe(task: str | None = None, *, cut: bool = True) -> str:
     """Build the can and cannot markdown for the planning, critic, and report prompts.
 
-    A ``None`` task is read as classification.
+    A ``None`` task is read as classification. ``cut=False`` leaves out the decision-threshold
+    guidance (:func:`threshold_applies`).
     """
     lines = ["### The executor will do", ""]
-    lines += [f"- {item}" for item in CAN_BY_TASK.get(task or TASK_CLASSIFICATION, CAN)]
+    for item in CAN_BY_TASK.get(task or TASK_CLASSIFICATION, CAN):
+        if item in CUT_ONLY and not cut:
+            continue
+        tail = CUT_TAILS.get(item) if cut else None
+        lines.append(f"- {item} {tail}" if tail else f"- {item}")
     lines += ["", "### The executor will not do", ""]
     for item in CANNOT:
         if (task or TASK_CLASSIFICATION) not in item.tasks:
@@ -507,7 +528,7 @@ def describe(task: str | None = None) -> str:
     return "\n".join(lines)
 
 
-def describe_row_budget(n_rows: Any, *, grouped: bool = False) -> str:
+def describe_row_budget(n_rows: Any, *, grouped: bool = False, cut: bool = True) -> str:
     """Build the planning block on how many rows the fit really sees; never empty.
 
     Forecasts what ``scripts.train`` measures; a test ties them
@@ -534,12 +555,15 @@ def describe_row_budget(n_rows: Any, *, grouped: bool = False) -> str:
         f"- {models} early-stop on a slice of the **training** rows, not on the validation set "
         "above — so that slice is subtracted from the number in the first bullet, and an "
         "attempt that pays it is being compared on score against attempts that did not.",
-        f"- `tune_threshold: true` subtracts a slice of the same rows for the same reason, and a "
-        f"larger one: {CUT_FRACTION:.0%} of the first bullet, leaving "
-        f"{train - math.ceil(CUT_FRACTION * train):,} to fit. That is the second thing on this "
-        "list that quietly changes what the fit sees, and the two stack — the cut slice comes "
-        "off first, and early stopping then takes its share of what is left.",
     ]
+    if cut:
+        lines.append(
+            f"- `tune_threshold: true` subtracts a slice of the same rows for the same reason, and a "
+            f"larger one: {CUT_FRACTION:.0%} of the first bullet, leaving "
+            f"{train - math.ceil(CUT_FRACTION * train):,} to fit. That is the second thing on this "
+            "list that quietly changes what the fit sees, and the two stack — the cut slice comes "
+            "off first, and early stopping then takes its share of what is left."
+        )
     if auto_on:
         lines.append(
             f"- Their default `early_stopping='auto'` is **on** here ({train:,} > "

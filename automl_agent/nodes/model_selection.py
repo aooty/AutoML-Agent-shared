@@ -15,9 +15,10 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
-from ..card_view import view_card
+from ..card_view import view_card, view_goal, view_goal_note
 from ..config import RunConfig
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
+from ..scoring.goal import describe as describe_goal
 from ..scoring.intervals import as_number
 from ..scoring.metrics import TASK_CLASSIFICATION, TASK_REGRESSION, card_task
 from ..state import AutoMLState, state_int
@@ -357,6 +358,11 @@ def model_selection(state: AutoMLState, *, config: RunConfig) -> dict:
     variables = {
         "plan": plan,
         "dataset_card": view_card(state.get("dataset_card") or {}),
+        # What the hyperparameters are for; a reduced view keeps the metric and direction only.
+        "goal": view_goal(state.get("goal") or {}),
+        "goal_note": view_goal_note(
+            state.get("goal") or {}, describe_goal(dict(state.get("goal") or {}))
+        ),
         "available_models": available_models(task),
         "history": _history_digest(state),
         "critic": state.get("critic") or "(no critic verdict yet — this is the first attempt)",

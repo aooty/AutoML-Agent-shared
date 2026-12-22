@@ -5,6 +5,15 @@ job is to commit to a concrete model identifier and its hyperparameters.
 
 {{dataset_card}}
 
+## Goal
+
+What the attempt is scored on. Hyperparameters are chosen for this metric and its direction,
+not for accuracy in general.
+
+{{goal}}
+
+{{goal_note}}
+
 ## Models this system can actually run
 
 You must pick exactly one `id` from this list. Any other value is rejected.

@@ -101,6 +101,7 @@ This is attempt {{iteration}} of at most {{max_iterations}}.
    one pipeline**, and the executor then ignores `preprocessing`; say it once, in whichever
    form you mean. Whatever ran comes back as `applied_pipeline` in the next attempt's history,
    so a step you asked for and do not see there was dropped.
+<!-- if cut -->
 8. The decision threshold is a lever you set, not prose: `"tune_threshold": true`. It is
    worth it on an imbalanced target and worth close to nothing on a balanced one, so read
    the card's `class_balance` before asking — and read `balanced_accuracy_cut_headroom` in the history, which
@@ -108,5 +109,6 @@ This is attempt {{iteration}} of at most {{max_iterations}}.
    20% of the training rows, and it is an alternative to the imbalance weight rather than a
    partner: setting both leaves two owners for whatever the score does. What it optimises is
    the goal metric and nothing else, so the *other* metrics can fall.
+<!-- end -->
 
 Respond with a single JSON object matching the schema. No prose outside it.

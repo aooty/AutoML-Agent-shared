@@ -33,7 +33,8 @@ the validation score as if it had been held back.
 An attempt's `metrics` may carry `<metric>_ci_low` and `<metric>_ci_high`: the 95%
 bootstrap interval of that attempt's goal-metric score on its validation slice. It is the
 spread of *one* measurement over *those* rows — not the selection effect above, which
-points one way and is what the held-back score measures. Two attempts whose intervals
+points one way and which the held-back score is free of (that score has its own sampling
+spread, so the validation–test difference is the two mixed). Two attempts whose intervals
 overlap are attempts this data does not separate, so a difference smaller than the
 interval's width is not an improvement to report as one.
 
@@ -66,8 +67,9 @@ Required structure:
    결과 | critic 진단`. One row per attempt, in order.
 3. `## 최고 성능 구성` — the best configuration and its metrics, reproducibly stated.
    State the held-back test score here next to the validation score, and if the two
-   differ, say that the difference is the size of the selection effect — the run made its
-   choices on the validation number.
+   differ, say that the difference mixes the selection effect (the run made its choices on
+   the validation number) with ordinary sampling variation between two different slices of
+   rows — it is not the size of either one alone.
 4. `## 원인 분석` — what actually limited performance, citing the numbers and the
    pattern across the Critic's verdicts. The `재계획` line under `Outcome` says how many
    verdicts exist. **If it says zero, there is no pattern to describe** — a first attempt

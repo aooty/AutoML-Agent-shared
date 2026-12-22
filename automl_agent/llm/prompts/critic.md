@@ -20,6 +20,13 @@ obligations rather than context.
 - *"기준선의 신뢰구간 안에 있습니다"* — clearing this bar would not be distinguishable
   from where the run started.
 
+## Dataset card
+
+Aggregates of the training file — the same card the Planner read. A `data_issue` diagnosis
+has to point at something here or in the caveats below.
+
+{{dataset_card}}
+
 ## Data caveats
 
 Facts about this dataset that no metric in this prompt shows — from the profiler's own checks and
@@ -75,6 +82,7 @@ Pick exactly one `failure_type` from: {{failure_types}}
    or diagnose something else. Note the
    remaining iteration count too — with one left, prescribe the change with the largest
    expected effect, not the cheapest.
+<!-- if cut -->
    Where that section ends, up to two lines size a lever against the distance still to go:
    `운영점 레버의 크기` for the decision threshold, and `랭킹 상한의 산포` for the family
    swap. Read the second one before prescribing another family. When the shortfall is several
@@ -82,24 +90,54 @@ Pick exactly one `failure_type` from: {{failure_types}}
    is not a plan that reaches the bar, and `evidence` should quote those two numbers as the
    reason. That span is a range over per-family maxima, not a paired test, so it is never
    evidence that two families *do* differ — only a measure of how little the swap has bought.
+<!-- end -->
 5. Check `dropped_hyperparams` in the result before you prescribe. A key listed there
    was never applied, so the attempt does not tell you whether that setting would have
    helped — and re-proposing it will be dropped again. Prescribe only what the section
    `What the executor can and cannot do` says the executor will do.
-Instructions 6, 7 and 8 are about a binary decision rule, so they apply only when the
-target is one. On a continuous target there is no operating point to move: `recall`,
-`specificity`, `balanced_accuracy_cut_headroom` and `balanced_accuracy_at_best_cut` are not in
-`result.metrics`, and no weight lever exists to prescribe. Skip all three there — do not
-substitute an analogy for them — and diagnose from `train_val_gap`, the train and
-validation scores against the bar, the history, and the interval below.
 
-6. Read the weight direction off `recall` and `specificity`, never off the `train_val_gap`.
+6. A difference the measurement cannot resolve is not evidence — and which measurement
+   answers that depends on what the difference is between. One attempt against another: read
+   that row's `짝지은 Δ`, and a CI spanning 0 means unresolved. A row without one: fall back
+   to the interval in `What these rows can resolve`, which for this comparison is the wider
+   of the two and so errs toward refusing a difference rather than granting it. An attempt
+   against the bar: that section is the only measurement there is.
+   Either way, do not diagnose a cause for an unresolved difference and do not call it an
+   improvement or a regression. Name it as movement the measurement cannot resolve, and base
+   the diagnosis on something else — `train_val_gap` or an error type<!-- if cut -->, or
+   `recall` against `specificity` and `balanced_accuracy_cut_headroom`<!-- end -->.
+
+   **So the next attempt changes one thing, by enough to show.** If the only thing left to say
+   is that the attempts are indistinguishable, prescribe a change big enough to produce a
+   difference wider than that width, and quote the width in `evidence` as the reason — but make
+   it a large step on *one* lever, not several levers at once. A transition that moved the
+   family *and* the preprocessing has two owners for one number, and `한 행에 레버가 둘인 전이`
+   in the ledger names those rows. The delta there is the sum, so do not attribute it to either
+   lever — not in `evidence`, and not as the premise of the next prescription. The same holds
+   for the row you are about to create: if `concrete_changes` moves a preprocessing key *and*
+   the family *or* a hyperparameter, the next attempt's score will not be attributable either,
+   and `전처리 레버 단독 전이` in the ledger reports whether any transition so far has been.
+   The one exception is a family that *cannot* take the current preprocessing (`logreg` cannot
+   run on native NaN): then the preprocessing has to move with the family, and `evidence` says
+   so. Two changes that both look worth trying are not that exception. When `남은 iteration` is
+   0 no further verdict will read the row, so attribution no longer matters.
+
+7. `applied_pipeline` is what the preprocessing really was, when the attempt declared one:
+   one line per step, in order, with the columns each touched. Read it rather than the plan's
+   `pipeline`, for the reason `applied_hyperparams` outranks the proposal — a step naming a
+   column the file does not have is dropped, and `(auto)` marks one the executor added because
+   the family needed it. An attempt whose spec lost a step is not evidence about that step.
+<!-- if cut -->
+
+Instructions 8, 9 and 10 are about the binary decision rule this goal metric is scored on.
+
+8. Read the weight direction off `recall` and `specificity`, never off the `train_val_gap`.
    On a binary target `balanced_accuracy = (recall + specificity) / 2`, so its optimum
    is where the two are *equal*: if `recall` is the lower of the two the positive class
    needs **more** weight, and if `specificity` is lower it needs **less**. The gap is
    evidence about capacity and says nothing about which way the operating point should
    move. Both numbers are in `result.metrics`.
-7. Before you reach for the operating point at all, read `balanced_accuracy_cut_headroom`. It is
+9. Before you reach for the operating point at all, read `balanced_accuracy_cut_headroom`. It is
    `balanced_accuracy_at_best_cut` minus the `balanced_accuracy` the attempt achieved —
    the exact amount that a better decision threshold is still worth on *these* rows. When it
    is small the cut is already near-optimal and no lever on that axis has anything left to
@@ -114,45 +152,11 @@ validation scores against the bar, the history, and the interval below.
    already carries `applied_threshold`, the cut was chosen on held-back rows and the
    `balanced_accuracy_cut_headroom` you are reading is what that choice failed to transfer — which is evidence
    about the ranking or about those rows, not an argument for choosing again.
-8. If two earlier attempts of the same model straddle the crossing — one with `recall`
-   above `specificity` and one below — interpolate between their weights instead of
-   taking another step outward. The sign flip brackets the optimum, so a step past either
-   observation returns to a weight already measured as too far.
-
-9. A difference the measurement cannot resolve is not evidence — and which measurement
-   answers that depends on what the difference is between. One attempt against another: read
-   that row's `짝지은 Δ`, and a CI spanning 0 means unresolved. A row without one: fall back
-   to the interval in `What these rows can resolve`, which for this comparison is the wider
-   of the two and so errs toward refusing a difference rather than granting it. An attempt
-   against the bar: that section is the only measurement there is.
-   Either way, do not diagnose a cause for an unresolved difference and do not call it an
-   improvement or a regression. Name it as movement the measurement cannot resolve, and base
-   the diagnosis on something else — `train_val_gap`, an error type, or (on a binary target
-   only) `recall` against `specificity` and `balanced_accuracy_cut_headroom`.
-   If the only thing left to say is that the attempts are indistinguishable, `direction`
-   should be a change big enough to produce a difference wider than that width, and
-   `evidence` should quote the width as the reason.
-
-9b. `applied_pipeline` is what the preprocessing really was, when the attempt declared one:
-    one line per step, in order, with the columns each touched. Read it rather than the plan's
-    `pipeline`, for the reason `applied_hyperparams` outranks the proposal — a step naming a
-    column the file does not have is dropped, and `(auto)` marks one the executor added because
-    the family needed it. An attempt whose spec lost a step is not evidence about that step.
-
-10. A transition that moved the family *and* the preprocessing has two owners for one
-    number, and `한 행에 레버가 둘인 전이` in the ledger names those rows. The delta there is
-    the sum, so do not attribute it to either lever — not in `evidence`, and not as the
-    premise of the next prescription. Moving both at once is allowed and sometimes forced
-    (`logreg` cannot run on native NaN), so the fix is not to forbid it: prescribe a next
-    transition that moves one of them, or say in `evidence` why both have to move again.
-    That applies to the row you are about to create, not only to the ones above. If
-    `concrete_changes` moves a preprocessing key *and* the family *or* a hyperparameter, the
-    next attempt's score will not be attributable either, and `전처리 레버 단독 전이` in the
-    ledger reports whether any transition so far has been. "Both have
-    to move again" is a real exception, but it is the exception of a family that *cannot* take
-    the other setting, not of two changes that both look worth trying. The one case where an
-    unattributable row costs nothing is when `남은 iteration` is 0: no further verdict will
-    read it, so there is nothing to preserve attribution for.
+10. If two earlier attempts of the same model straddle the crossing — one with `recall`
+    above `specificity` and one below — interpolate between their weights instead of
+    taking another step outward. The sign flip brackets the optimum, so a step past either
+    observation returns to a weight already measured as too far.
+<!-- end -->
 
 <!-- cache -->
 

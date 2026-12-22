@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ..capabilities import describe as describe_capabilities
-from ..capabilities import describe_row_budget, explain_claims, unsupported_claims
+from ..capabilities import describe_row_budget, explain_claims, threshold_applies, unsupported_claims
 from ..card_view import view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
 from ..dataset.caveats import describe_caveats
@@ -107,7 +107,10 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
     critic_verdict = dict(state.get("critic") or {})
     task = task_of_state(state)
 
+    # Threshold guidance only where the cut can move the goal metric.
+    cut = threshold_applies(state.get("dataset_card"), state.get("goal"), config.metric)
     variables = {
+        "cut": cut,
         "dataset_card": view_card(state.get("dataset_card") or {}),
         # Limits the card numbers cannot express.
         "caveats": view_caveats(describe_caveats(dict(state.get("dataset_card") or {}))),
@@ -120,11 +123,12 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
         "best": state.get("best") or "(no successful attempt yet)",
         "critic": critic_verdict or "(no critic verdict yet — this is the first attempt)",
         "available_models": available_models(task),
-        "executor_capabilities": describe_capabilities(task),
+        "executor_capabilities": describe_capabilities(task, cut=cut),
         # Row count after the split
         "row_budget": describe_row_budget(
             (state.get("dataset_card") or {}).get("n_rows"),
             grouped=bool(_grouped_by(state)),
+            cut=cut,
         ),
     }
 

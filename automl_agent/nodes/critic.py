@@ -17,8 +17,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..capabilities import describe as describe_capabilities
-from ..capabilities import explain_claims, unsupported_claims
-from ..card_view import CRITIC_NO_GOAL, card_view, view_caveats, view_goal, view_goal_note
+from ..capabilities import explain_claims, threshold_applies, unsupported_claims
+from ..card_view import CRITIC_NO_GOAL, card_view, view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
 from ..dataset.caveats import describe_caveats
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
@@ -128,7 +128,11 @@ def critic(state: AutoMLState, *, config: RunConfig) -> dict:
     """
     task = task_of_state(state)
     goal = dict(state.get("goal") or {})
+    cut = threshold_applies(state.get("dataset_card"), state.get("goal"), config.metric)
     variables = {
+        "cut": cut,
+        # Same view as the other nodes, so a reduced card cannot leak the baseline here.
+        "dataset_card": view_card(state.get("dataset_card") or {}),
         # The attempt may have passed (``--search-past-goal``).
         "frame": describe_verdict_frame(state, config),
         "goal": view_goal(state.get("goal") or {}),
@@ -147,7 +151,7 @@ def critic(state: AutoMLState, *, config: RunConfig) -> dict:
         "caveats": view_caveats(describe_caveats(dict(state.get("dataset_card") or {}))),
         # Which score changes the rows can show
         "resolution": _resolution(state, config),
-        "executor_capabilities": describe_capabilities(task),
+        "executor_capabilities": describe_capabilities(task, cut=cut),
     }
 
     iteration = state_int(state, "iteration") or None

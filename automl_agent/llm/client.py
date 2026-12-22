@@ -187,6 +187,8 @@ _STRUCTURED_MODE: dict[str, str] = {}
 
 
 _PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+# ``<!-- if flag -->...<!-- end -->`` (or ``if not flag``): kept only when the flag holds. Not nested.
+_BLOCK = re.compile(r"<!-- if (not )?([a-zA-Z0-9_]+) -->\n?(.*?)<!-- end -->\n?", re.S)
 
 # End of a cacheable prefix; set in prompt files
 CACHE_MARKER = "<!-- cache -->"
@@ -227,9 +229,18 @@ def prompt_content(prompt: str) -> str | list[dict[str, Any]]:
 def render_prompt(name: str, variables: dict[str, Any], prompts_dir: Path = PROMPTS_DIR) -> str:
     """Fill ``{{var}}`` in ``<name>.md`` (not ``str.format``: JSON braces), then run the privacy check.
 
-    Raises KeyError for an unfilled placeholder, RawDataLeak for raw data.
+    ``<!-- if flag -->`` blocks are resolved first. Raises KeyError for an unfilled placeholder or an
+    unset flag, RawDataLeak for raw data.
     """
     template = (prompts_dir / f"{name}.md").read_text(encoding="utf-8")
+
+    def block(match: re.Match[str]) -> str:
+        key = match.group(2)
+        if key not in variables:
+            raise KeyError(f"prompt {name!r} has an unset block flag: {key!r}")
+        return match.group(3) if bool(variables[key]) != bool(match.group(1)) else ""
+
+    template = _BLOCK.sub(block, template)
 
     def substitute(match: re.Match[str]) -> str:
         key = match.group(1)

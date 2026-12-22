@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 from ..capabilities import describe as describe_capabilities
+from ..capabilities import threshold_applies
 from ..card_view import view_card, view_caveats, view_goal
 from ..config import RunConfig, file_size_text
 from ..dataset.caveats import describe_caveats
@@ -76,7 +77,10 @@ def report(state: AutoMLState, *, config: RunConfig) -> dict:
         # A sentence, so it is not mixed with attempts.
         "holdout": describe_holdout(dict(state.get("holdout") or {})),
         # Tells what the plan asked from what ran.
-        "executor_capabilities": describe_capabilities(task_of_state(state)),
+        "executor_capabilities": describe_capabilities(
+            task_of_state(state),
+            cut=threshold_applies(state.get("dataset_card"), state.get("goal"), config.metric),
+        ),
     }
 
     text = ""
