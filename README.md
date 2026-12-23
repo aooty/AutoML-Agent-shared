@@ -3,7 +3,7 @@
 
 * **LLM에 raw data를 노출하지 않는** LangGraph 기반 AutoML agent입니다.
 * CSV 파일과 target column을 지정하면 planning → model 탐색·선정 → training → validation·evaluation → critic → replanning loop를 자동으로 돌고, 목표 성능을 달성하거나 budget을 다 쓰면 최종 보고서를 만듭니다.
-* LLM에는 **Dataset Card**(통계 요약)만 전달됩니다. Model 선정과 hyperparameter 제안은 LLM이 맡고, pipeline 검증과 loop 종료 판단은 코드가 통제합니다.
+* LLM에는 **원본 행을 전달하지 않습니다.** 전달되는 것은 Dataset Card(열 이름과 집계 통계), 학습 결과, 이전 시도 기록, 목표, 사용자 주의사항입니다([4장](#raw-data-엄격-격리-이중-방어선)). Model 선정과 hyperparameter 제안은 LLM이 맡고, pipeline 검증과 loop 종료 판단은 코드가 통제합니다.
 * 최종 평가는 loop에서 격리된 **holdout test set**으로 단 1회만 수행하여, 보고 점수가 model 선정 과정에 오염되지 않도록 합니다.
 * Claude Code plugin을 지원하여 대화로 실행하고 결과를 조회할 수 있습니다.
 
@@ -61,6 +61,7 @@ flowchart LR
 │   ├── state.py           State channel 정의 (data_ref / dataset_card 분리)
 │   ├── config.py          실행 설정 및 상수
 │   ├── privacy.py         Prompt 누출 검사, 경로 masking, 민감 정보 제거
+│   ├── card_view.py       LLM에게 보일 카드 범위 (`AUTOML_CARD_VIEW`)
 │   ├── capabilities.py    실행기가 지원하는 기능 목록 (whitelist)
 │   ├── threads.py         BLAS / OpenMP thread 설정 기록 및 비교
 │   ├── nodes/             Pipeline node (profiling · planning · model_selection · training · evaluate · critic · holdout · report)
@@ -79,7 +80,12 @@ flowchart LR
 
 ### Raw data 엄격 격리 (이중 방어선)
 
-* **구조적 격리**: LLM inference node는 집계 요약인 `dataset_card`만 받습니다. Prompt를 만드는 코드는 pandas 자체를 import하지 않도록 분리되어 있습니다.
+* **구조적 격리**: LLM inference node는 원본 행을 받지 않습니다. Prompt를 만드는 코드는 pandas 자체를 import하지 않도록 분리되어 있습니다. Prompt에 실제로 들어가는 것은 다음과 같습니다.
+  * Dataset Card: 열 이름, dtype, 행·열 수, 열별 집계 통계(결측률, 크기·왜도 구간, 이상치 비율, target 상관 구간 등), class 비율, 기준선 점수. **열 이름과 `none`·`999` 같은 결측 의심값은 그대로 들어가므로**, 열 이름 자체가 민감하면 바꾼 뒤에 돌려야 합니다.
+  * 주의사항: profiler가 자동으로 찾은 것(결측 의심값, group split)과 사용자가 `--caveat`로 준 것.
+  * 목표: 지표, 방향, 목표값과 그 근거가 된 기준선.
+  * 학습 결과와 이전 시도 기록: 점수와 CI, 실제로 적용된 model·hyperparameter·전처리, critic 진단. 실패한 시도의 오류는 예외 종류(`ValueError` 등)만 남기고, 절대 경로는 `<path>`로 가립니다.
+  * 실행기가 할 수 있는 일과 없는 일의 목록, 사용 가능한 model 목록.
 * **Fail-safe backstop**: API 요청 직전 [`privacy.assert_clean`](automl_agent/privacy.py)이 모든 prompt 본문을 검사합니다. 비공개로 등록된 데이터 경로가 발견되면 전송을 막고 `RawDataLeak` exception으로 pipeline을 멈춥니다. Fallback으로 넘길 문제가 아니라 코드 결함으로 보기 때문입니다.
 
 ### 제안은 LLM, 검증과 실행은 코드
@@ -147,8 +153,18 @@ $ python -m automl_agent.main run --dataset-card examples/dataset_card.json --th
 | `--time-budget-sec` | `3600` | 전체 제한 시간(초). 10%는 최종 holdout 평가용으로 남겨 둠 |
 | `--search-past-goal` | 꺼짐 | 목표를 일찍 달성해도 최대 iteration까지 계속 탐색 |
 | `--group-column` | 없음 | train/val/test 간 leakage를 막는 group column (예: 환자 ID) |
-| `--caveat` | 없음 | 모든 prompt에 넣을 dataset 주의사항 |
+| `--caveat` | 없음 | 모든 prompt에 넣을 dataset 주의사항. 카드 뷰와 상관없이 항상 들어가고, 자동 주의사항이 많아도 잘리지 않습니다. 열이나 데이터 전체에 대한 설명만 적고, 환자 한 명의 정보 같은 행 단위 내용은 적지 마십시오 |
 | `--keep-models` | `best` | 실행 후 남길 `model.joblib` (`best` 또는 `all`) |
+
+카드 뷰(`AUTOML_CARD_VIEW`): LLM에게 카드를 얼마나 보여 줄지 정하는 실험용 설정입니다.
+
+| 값 | LLM에게서 숨기는 것 |
+| --- | --- |
+| `full` (기본) | 없음 |
+| `no_baseline` | 기준선 점수와 목표값(목표값에서 기준선을 되살릴 수 있으므로). 지표 이름과 방향은 보입니다 |
+| `schema` | 위에 더해 열별 통계와 자동 주의사항. 열 이름·dtype·과제·target·행과 열 수, `--caveat` 주의사항만 남습니다 |
+
+LLM의 prompt에서만 숨깁니다. 목표 달성과 종료 판단은 어느 값에서든 기준선에서 계산한 목표값으로 코드가 합니다.
 
 LLM backend 설정:
 
@@ -160,9 +176,9 @@ LLM backend 설정:
 
 ### `profile` — Dataset Card 생성
 
-* 원본 데이터를 분석해 통계 요약 JSON과 logistic regression(`logreg`) baseline 점수를 만듭니다. 전체 pipeline을 돌리기 전에 card를 검토하거나 고칠 때 씁니다.
+* 원본 데이터를 분석해 통계 요약 JSON과 baseline 점수를 만듭니다. Baseline model은 classification에서 logistic regression, regression에서 Ridge이며, 둘 다 median 대체와 표준화를 거칩니다. 전체 pipeline을 돌리기 전에 card를 검토하거나 고칠 때 씁니다.
 * `--data`는 CSV, SQLite 파일, SQLAlchemy URL을 받으며, database는 `--table` 또는 `--query`로 읽을 행을 정합니다.
-* CSV의 첫 줄은 반드시 열 이름이어야 합니다. 헤더 없는 파일은 첫 데이터 행이 열 이름으로 읽혀 카드와 프롬프트에 실립니다. 열 이름이 숫자이면 실행을 멈추지만, 첫 행이 전부 문자열이면 구분할 수 없으므로 실행 시 화면에 표시되는 "읽은 열 이름"을 확인하십시오(이 줄은 LLM에 보내지 않습니다).
+* CSV의 첫 줄은 반드시 열 이름이어야 합니다. 헤더 없는 파일은 첫 데이터 행이 열 이름으로 읽혀 카드와 프롬프트에 실립니다. 열 이름이 숫자이면 실행을 멈추고(열 이름이 정말 숫자라면 `AUTOML_ALLOW_NUMERIC_HEADER=1`로 통과), 첫 행이 전부 문자열이면 구분할 수 없으므로 실행 시 화면에 표시되는 "읽은 열 이름"을 확인하십시오(이 줄은 LLM에 보내지 않습니다).
 * SQLite 파일은 추가 설치가 필요 없고, SQLAlchemy URL은 `pip install -e ".[db]"`와 해당 DB driver가 필요합니다.
 
 ```bash

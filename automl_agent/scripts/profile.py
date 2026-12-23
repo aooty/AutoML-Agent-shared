@@ -23,11 +23,10 @@ if __package__ in (None, ""):  # pragma: no cover - only when run as a file
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from automl_agent.dataset.caveats import (  # noqa: E402
-    CAVEATS_KEY,
     card_caveats,
     grouping_caveats,
-    merge_caveats,
     sentinel_caveats,
+    store_caveats,
 )
 from automl_agent.dataset.features import (  # noqa: E402
     describe_encoding,
@@ -545,16 +544,14 @@ def build_card(
         card["target"] = target_profile(codes)
     if group_column:
         card["data"]["group_column"] = group_column
-    # Machine findings first, then ``--caveat``; none means no key.
-    notes = merge_caveats(
-        sentinel_caveats(suspects),
-        grouping_caveats(
+    # ``--caveat`` lines are kept apart and ahead of the machine findings; none means no key.
+    machine = [
+        *sentinel_caveats(suspects),
+        *grouping_caveats(
             group_column, len(set(group_values.tolist())) if group_values is not None else None
         ),
-        list(caveats),
-    )
-    if notes:
-        card[CAVEATS_KEY] = notes
+    ]
+    store_caveats(card, machine, list(caveats))
     if reference is not None:
         # Goal threshold is set from this baseline.
         card["baseline"] = reference

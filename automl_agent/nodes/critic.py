@@ -20,7 +20,6 @@ from ..capabilities import describe as describe_capabilities
 from ..capabilities import explain_claims, threshold_applies, unsupported_claims
 from ..card_view import CRITIC_NO_GOAL, card_view, view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
-from ..dataset.caveats import describe_caveats
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
 from ..scoring.goal import describe as describe_goal
 from ..scoring.goal import goal_threshold
@@ -148,7 +147,7 @@ def critic(state: AutoMLState, *, config: RunConfig) -> dict:
         # Arithmetic done in code, not by the model
         "ledger": _ledger(state, config),
         "failure_types": ", ".join(FAILURE_TYPES),
-        "caveats": view_caveats(describe_caveats(dict(state.get("dataset_card") or {}))),
+        "caveats": view_caveats(dict(state.get("dataset_card") or {})),
         # Which score changes the rows can show
         "resolution": _resolution(state, config),
         "executor_capabilities": describe_capabilities(task, cut=cut),

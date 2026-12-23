@@ -20,7 +20,6 @@ from ..capabilities import describe as describe_capabilities
 from ..capabilities import describe_row_budget, explain_claims, threshold_applies, unsupported_claims
 from ..card_view import view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
-from ..dataset.caveats import describe_caveats
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
 from ..scoring.goal import describe as describe_goal
 from ..scoring.metrics import TASK_REGRESSION
@@ -113,7 +112,7 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
         "cut": cut,
         "dataset_card": view_card(state.get("dataset_card") or {}),
         # Limits the card numbers cannot express.
-        "caveats": view_caveats(describe_caveats(dict(state.get("dataset_card") or {}))),
+        "caveats": view_caveats(dict(state.get("dataset_card") or {})),
         "goal": view_goal(state.get("goal") or {}),
         # Same goal as prose
         "goal_note": view_goal_note(state.get("goal") or {}, describe_goal(dict(state.get("goal") or {}))),

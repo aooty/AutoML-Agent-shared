@@ -16,7 +16,6 @@ from ..capabilities import describe as describe_capabilities
 from ..capabilities import threshold_applies
 from ..card_view import view_card, view_caveats, view_goal
 from ..config import RunConfig, file_size_text
-from ..dataset.caveats import describe_caveats
 from ..graph import stop_condition
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
 from ..scoring.goal import describe, goal_threshold
@@ -73,7 +72,7 @@ def report(state: AutoMLState, *, config: RunConfig) -> dict:
         "history": full_history,
         "dataset_card": view_card(state.get("dataset_card") or {}),
         # Data warnings the card numbers cannot show.
-        "caveats": view_caveats(describe_caveats(dict(state.get("dataset_card") or {}))),
+        "caveats": view_caveats(dict(state.get("dataset_card") or {})),
         # A sentence, so it is not mixed with attempts.
         "holdout": describe_holdout(dict(state.get("holdout") or {})),
         # Tells what the plan asked from what ran.

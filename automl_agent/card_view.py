@@ -6,13 +6,16 @@
 * ``no_baseline`` — the card without ``baseline``; the goal keeps its metric and direction but loses its
   threshold and ``reference``, which give the baseline back.
 * ``schema`` — column names, dtypes and kinds, the task, the target and the row and feature counts. No
-  statistics, no caveats, no baseline; the goal as under ``no_baseline``.
+  statistics, no profiler caveats, no baseline; the goal as under ``no_baseline``. The operator's own
+  ``--caveat`` lines stay in every view: they are instructions, not statistics.
 """
 
 from __future__ import annotations
 
 import os
 from typing import Any
+
+from .dataset.caveats import OPERATOR_CAVEATS_KEY, card_operator_caveats, describe_caveats
 
 CARD_VIEW_ENV = "AUTOML_CARD_VIEW"
 CARD_VIEWS = ("full", "no_baseline", "schema")
@@ -21,7 +24,7 @@ GOAL_KEYS = ("metric", "direction", "substituted_from")
 # Critic's frame is "explain the miss"; without a bar it needs another yardstick.
 CRITIC_NO_GOAL = "목표값이 없으므로 목표와의 거리 대신 학습·검증 점수 차이와 이전 시도 대비 변화로 진단하십시오."
 
-SCHEMA_KEYS = ("name", "task", "target_column", "n_rows", "n_features", "n_classes")
+SCHEMA_KEYS = ("name", "task", "target_column", "n_rows", "n_features", "n_classes", OPERATOR_CAVEATS_KEY)
 SCHEMA_FEATURE_KEYS = ("name", "dtype", "kind", "usable_by_executor")
 
 
@@ -64,9 +67,13 @@ def view_goal_note(goal: dict[str, Any], note: str) -> str:
     return f"{goal.get('metric', 'metric')}를 {verb}합니다. 목표값은 제공되지 않습니다."
 
 
-def view_caveats(text: str) -> str:
-    """view_caveats | Caveat prose; ``schema`` drops it because it quotes column statistics."""
-    return HIDDEN if card_view() == "schema" else text
+def view_caveats(card: dict[str, Any]) -> str:
+    """view_caveats | The card's caveat block; ``schema`` keeps only the operator's lines (machine ones quote
+    column statistics). A card that never recorded which lines were the operator's shows none there."""
+    if card_view() != "schema":
+        return describe_caveats(card)
+    operator = card_operator_caveats(card)
+    return "\n".join(f"- {item}" for item in operator) if operator else HIDDEN
 
 
 if __name__ == "__main__":
@@ -84,7 +91,10 @@ if __name__ == "__main__":
         hidden = "roc_auc를 최대화합니다. 목표값은 제공되지 않습니다."
         assert note == ("auto 모드 — roc_auc 0.6 이상" if v == "full" else hidden)
         assert ("skew" in shown["features"][0]) == (v != "schema") and ("class_balance" in shown) == (v != "schema")
-        assert (view_caveats("x") == "x") == (v != "schema")
+        mixed = {"caveats": ["op line", "machine line"], "operator_caveats": ["op line"]}
+        assert ("machine line" in view_caveats(mixed)) == (v != "schema") and "op line" in view_caveats(mixed)
+        assert (view_caveats({"caveats": ["old line"]}) == HIDDEN) == (v == "schema")
+        assert view_card({**demo, **mixed}).get("operator_caveats") == ["op line"]
     os.environ[CARD_VIEW_ENV] = "bogus"
     try:
         card_view()

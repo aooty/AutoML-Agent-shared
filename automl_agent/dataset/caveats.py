@@ -15,6 +15,9 @@ from .sentinels import KIND_NUMERIC_CODE
 
 # Shared by privacy allowlist, profiler, nodes, and prompts.
 CAVEATS_KEY = "caveats"
+# The ``--caveat`` lines alone, also inside ``caveats``: a reduced card view keeps these and drops
+# the profiler's. Absent on cards without operator lines (and on older cards).
+OPERATOR_CAVEATS_KEY = "operator_caveats"
 
 # Capped: shown in every prompt
 MAX_CAVEATS = 20
@@ -80,9 +83,26 @@ def merge_caveats(*groups: list[str] | tuple[str, ...] | None) -> list[str]:
     return merged[:MAX_CAVEATS]
 
 
-def card_caveats(card: dict[str, Any] | None) -> list[str]:
+def store_caveats(card: dict[str, Any], machine: list[str], operator: list[str] | tuple[str, ...]) -> None:
+    """Write the card's caveat keys: operator lines first, so the cap only ever drops machine ones.
+
+    With no operator line the card is what it was before the split: ``caveats`` only."""
+    kept = merge_caveats(operator)
+    notes = merge_caveats(kept, machine)
+    if kept:
+        card[OPERATOR_CAVEATS_KEY] = kept
+    if notes:
+        card[CAVEATS_KEY] = notes
+
+
+def card_operator_caveats(card: dict[str, Any] | None) -> list[str]:
+    """Read the operator's own caveat lines; empty for cards that never recorded the split."""
+    return card_caveats(card, OPERATOR_CAVEATS_KEY)
+
+
+def card_caveats(card: dict[str, Any] | None, key: str = CAVEATS_KEY) -> list[str]:
     """Read the cleaned caveat list from a card; a bare string also works."""
-    raw = (card or {}).get(CAVEATS_KEY)
+    raw = (card or {}).get(key)
     if isinstance(raw, str):
         return merge_caveats([raw])
     if isinstance(raw, (list, tuple)):

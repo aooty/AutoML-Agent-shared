@@ -148,6 +148,8 @@ CARD_KEYS: tuple[str, ...] = (
     "features",
     # Hand-written free text; limits in ``dataset/caveats.py``.
     "caveats",
+    # The ``--caveat`` subset of ``caveats``.
+    "operator_caveats",
     "preprocessing",
     "constraints",
     "difficulty",

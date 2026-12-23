@@ -42,7 +42,7 @@ from .config import (
     read_json_object,
     use_bedrock,
 )
-from .dataset.caveats import CAVEATS_KEY, card_caveats, merge_caveats
+from .dataset.caveats import card_caveats, card_operator_caveats, store_caveats
 from .dataset.source import as_source
 from .dataset.targets import DEFAULT_TARGET_MISSING_POLICY, TARGET_MISSING_POLICIES
 from .graph import build_graph, build_state_graph, make_checkpointer
@@ -554,8 +554,10 @@ def command_run(args: argparse.Namespace) -> int:
     # No card: the profiling node builds one.
     card = load_dataset_card(config.dataset_card_path) if config.dataset_card_path else {}
     if card and config.caveats:
-        # In memory only; the card file stays unchanged.
-        card[CAVEATS_KEY] = merge_caveats(card_caveats(card), config.caveats)
+        # In memory only; the card file stays unchanged. Lines with no recorded source stay machine.
+        operator = card_operator_caveats(card)
+        machine = [item for item in card_caveats(card) if item not in operator]
+        store_caveats(card, machine, [*operator, *config.caveats])
     if card:
         # Refuse a bad goal before any file is written.
         goal, substitution = config_goal(config, card)
