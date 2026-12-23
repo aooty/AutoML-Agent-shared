@@ -605,8 +605,9 @@ def _invalid_param(model: Any, param: str, value: Any) -> str | None:
 
     Checked one key at a time, so one bad value costs only itself, not every other key.
     """
-    validate = getattr(model, "_validate_params", None)  # sklearn >= 1.2; xgboost has none
-    if validate is None:
+    # ``_validate_params`` reads ``_parameter_constraints``; xgboost inherits the method from sklearn's
+    # BaseEstimator (xgboost 3.2) but declares no constraints, so calling it raises AttributeError.
+    if not hasattr(model, "_validate_params") or not hasattr(model, "_parameter_constraints"):
         return None
     from sklearn.base import clone
 
