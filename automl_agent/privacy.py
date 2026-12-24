@@ -75,7 +75,12 @@ def private_strings() -> frozenset[str]:
 
 # Absolute paths only: a drive path, or a POSIX path of two or more parts not starting right after a word, so
 # ``A/G ratio``, ``sys/dia``, ``mg/dL`` and ``train/val`` stay. Registered data paths still stop the call.
-_ABS_PATH = re.compile(r"(?<![\w])[A-Za-z]:[\\/][\w\-.\\/]*|(?<![\w/])/(?:[\w\-.]+/)+[\w\-.]+")
+# A folder name may hold spaces (``my data\``) as long as a separator follows it; the last part may not,
+# so the prose after a path stays.
+_ABS_PATH = re.compile(
+    r"(?<![\w])[A-Za-z]:[\\/](?:[\w\-.]+(?: [\w\-.]+)*[\\/])*[\w\-.]*"
+    r"|(?<![\w/])/(?:[\w\-.]+(?: [\w\-.]+)*/)+[\w\-.]+"
+)
 _DATA_FILE = re.compile(
     r"[\w\-.]*[\w\-]\.(?:csv|tsv|parquet|feather|xlsx?|jsonl?|pkl|npy|npz)\b",
     re.IGNORECASE,
