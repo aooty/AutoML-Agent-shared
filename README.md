@@ -102,6 +102,7 @@ flowchart LR
 
 * Critic node는 structured schema에 따라 실패 원인을 8가지(`underfitting`, `overfitting`, `data_issue`, `hyperparam`, `oom`, `too_slow`, `wrong_model_family`, `unknown`)로 분류합니다.
 * LLM API가 일시적으로 실패해도 rule-based 진단으로 바로 fallback하여, 진행 중인 iteration의 맥락을 잃지 않고 pipeline을 이어갑니다.
+* LLM이 응답을 거절하면(`stop_reason`이 `refusal`) 다시 요청하지 않고 그 단계를 바로 규칙 기반으로 전환합니다. 화면에는 "LLM이 응답을 거절함"이 표시됩니다. `history.json`의 `llm_fallbacks`에는 규칙으로 대신한 호출의 iteration·단계·이유(`refusal`, `api`, `format`)가 남고, `llm_refusals`에는 거절 횟수와 단계가 남습니다. `report.md` 맨 위에는 규칙 기반으로 실행된 반복 수와 이유(거절, API 오류, 형식 오류)가 적힙니다. 모든 반복이 규칙 기반이었으면 "이 결과에는 LLM의 계획이 쓰이지 않았습니다"라고 적힙니다.
 
 ### 신뢰할 수 있는 평가 체계
 
@@ -180,6 +181,12 @@ LLM backend 설정:
 * `--data`는 CSV, SQLite 파일, SQLAlchemy URL을 받으며, database는 `--table` 또는 `--query`로 읽을 행을 정합니다.
 * CSV의 첫 줄은 반드시 열 이름이어야 합니다. 헤더 없는 파일은 첫 데이터 행이 열 이름으로 읽혀 카드와 프롬프트에 실립니다. 열 이름이 숫자이면 실행을 멈추고(열 이름이 정말 숫자라면 `AUTOML_ALLOW_NUMERIC_HEADER=1`로 통과), 첫 행이 전부 문자열이면 구분할 수 없으므로 실행 시 화면에 표시되는 "읽은 열 이름"을 확인하십시오(이 줄은 LLM에 보내지 않습니다).
 * SQLite 파일은 추가 설치가 필요 없고, SQLAlchemy URL은 `pip install -e ".[db]"`와 해당 DB driver가 필요합니다.
+* 과제 유형은 target 열의 값으로 정합니다([`detect_task`](automl_agent/dataset/targets.py)). 아래 순서대로 적용합니다.
+  1. 값이 문자이거나 두 종류뿐이면 classification입니다.
+  2. 소수점이 있는 값이 하나라도 있으면 regression입니다.
+  3. 정수만 있으면 고유값이 20개 이하일 때 classification, 20개를 넘으면 regression입니다.
+
+  과제 유형을 따로 지정하는 옵션은 없습니다. 학습할 때도 같은 규칙으로 target 열을 다시 읽으므로, card의 `task`를 고쳐도 열의 판정이 우선합니다.
 
 ```bash
 python -m automl_agent.main profile --data local/demo.csv --target died \
