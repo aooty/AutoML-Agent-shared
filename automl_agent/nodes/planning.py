@@ -20,7 +20,7 @@ from ..capabilities import describe as describe_capabilities
 from ..capabilities import describe_row_budget, explain_claims, threshold_applies, unsupported_claims
 from ..card_view import view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
-from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
+from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, fallback_reason, render_prompt
 from ..scoring.goal import describe as describe_goal
 from ..scoring.metrics import TASK_REGRESSION
 from ..state import AutoMLState, drop_pinned_seed, state_int
@@ -132,6 +132,7 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
     }
 
     plan: dict[str, Any] | None = None
+    error: BaseException | None = None
     if not config.use_llm:
         archive_prompt_only(config, f"planning_iter{iteration}", render_prompt("planning", variables))
     else:
@@ -140,6 +141,7 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
                 "planning", variables, plan_schema(task), iteration=iteration
             )
         except (LLMUnavailable, KeyError, OSError) as exc:
+            error = exc
             print(f"  [planning] LLM 계획 수립 실패({exc}) — 규칙 기반 계획으로 폴백합니다")
 
     proposed = validate_plan(plan, task)
@@ -154,7 +156,12 @@ def planning(state: AutoMLState, *, config: RunConfig) -> dict:
             f"  [planning] 계획이 실행기에 없는 기능을 전제한 것으로 보입니다 — "
             f"{explain_claims(list(plan['unsupported_claims']))}. 그 부분은 실행되지 않습니다"
         )
-    return {"plan": plan, "iteration": iteration}
+    out: dict[str, Any] = {"plan": plan, "iteration": iteration}
+    if plan["source"] == "fallback":
+        out["llm_fallbacks"] = [
+            {"iteration": iteration, "stage": "planning", "reason": fallback_reason(error)}
+        ]
+    return out
 
 
 # --- Role: plan validation ------------------------------------------------------------

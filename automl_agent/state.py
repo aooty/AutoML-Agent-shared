@@ -62,7 +62,9 @@ class AutoMLState(TypedDict):
     selection_source: str
     result: dict
     critic: dict
-    history: Annotated[list[Attempt], operator.add]  # only channel that grows
+    history: Annotated[list[Attempt], operator.add]  # grows, like llm_fallbacks
+    # One entry per LLM call a node replaced with rules: iteration, stage, reason.
+    llm_fallbacks: Annotated[list[dict], operator.add]
     iteration: int
     max_iterations: int
     stall_count: int

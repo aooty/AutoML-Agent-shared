@@ -17,7 +17,7 @@ from ..capabilities import threshold_applies
 from ..card_view import view_card, view_caveats, view_goal
 from ..config import RunConfig, file_size_text
 from ..graph import stop_condition
-from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
+from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, fallback_reason, render_prompt
 from ..scoring.goal import describe, goal_threshold
 from ..scoring.intervals import as_number, contains, describe_interval, interval_of
 from ..state import AutoMLState, build_attempt, describe_budget, goal_met, state_int
@@ -84,6 +84,7 @@ def report(state: AutoMLState, *, config: RunConfig) -> dict:
 
     text = ""
     truncated = False
+    error: BaseException | None = None
     if not config.use_llm:
         archive_prompt_only(config, "report", render_prompt("report", variables))
     else:
@@ -95,6 +96,7 @@ def report(state: AutoMLState, *, config: RunConfig) -> dict:
                 max_tokens=max(REPORT_MAX_TOKENS, config.llm_max_tokens),
             )
         except (LLMUnavailable, KeyError, OSError) as exc:
+            error = exc
             print(f"  [report] LLM 보고서 생성 실패({exc}) — 템플릿 보고서로 폴백합니다")
 
     if truncated:
@@ -102,14 +104,56 @@ def report(state: AutoMLState, *, config: RunConfig) -> dict:
             f"  [report] 보고서가 출력 상한({max(REPORT_MAX_TOKENS, config.llm_max_tokens)} "
             "토큰)에서 끊겼습니다 — report.md가 완결되지 않았습니다"
         )
+    fallbacks = list(state.get("llm_fallbacks") or [])
     if not text.strip():
+        if config.use_llm:
+            fallbacks.append(
+                {"iteration": final_attempt["iteration"], "stage": "report", "reason": fallback_reason(error)}
+            )
         # Also when thinking used all tokens; no cut note.
         text = fallback_report(state, config, reason, reached, full_history)
     elif truncated:
         text = f"{text.rstrip()}\n\n{TRUNCATION_NOTE}\n"
+    note = describe_rule_iterations(full_history, fallbacks, config.use_llm)
+    if note:
+        text = f"> {note}\n\n{text}"
 
-    _write_artifacts(state, config, text, full_history)
+    _write_artifacts(state, config, text, full_history, fallbacks)
     return {"report": text, "history": [final_attempt]}
+
+
+FALLBACK_REASON_LABELS = {"refusal": "거절", "api": "API 오류", "format": "형식 오류"}
+NO_LLM_PLAN = "이 결과에는 LLM의 계획이 쓰이지 않았습니다"
+
+
+def describe_rule_iterations(
+    history: list[dict[str, Any]], fallbacks: list[dict[str, Any]], use_llm: bool
+) -> str:
+    """Say how many iterations ran on rules and why; empty when the LLM planned every one.
+
+    An iteration counts when its plan or its model choice fell back.
+    """
+    if not history:
+        return ""
+    if not use_llm:
+        return f"{NO_LLM_PLAN} (LLM을 끈 실행)."
+    ruled = {
+        item.get("iteration")
+        for item in history
+        if "fallback" in (item.get("plan_source"), item.get("selection_source"))
+    }
+    if not ruled:
+        return ""
+    counts: dict[str, int] = {}
+    for item in fallbacks:
+        if item.get("stage") in ("planning", "model_selection") and item.get("iteration") in ruled:
+            label = FALLBACK_REASON_LABELS.get(str(item.get("reason")), str(item.get("reason")))
+            counts[label] = counts.get(label, 0) + 1
+    reasons = ", ".join(f"{label} {n}회" for label, n in counts.items()) or "사유 기록 없음"
+    line = f"규칙 기반으로 실행된 반복: {len(history)}회 중 {len(ruled)}회 (이유: {reasons})."
+    if all(item.get("plan_source") == "fallback" for item in history):
+        line += f" {NO_LLM_PLAN}."
+    return line
 
 
 def describe_replanning(history: list[dict[str, Any]]) -> str:
@@ -373,6 +417,7 @@ def _write_artifacts(
     config: RunConfig,
     text: str,
     history: list[dict[str, Any]],
+    fallbacks: list[dict[str, Any]],
 ) -> None:
     """_write_artifacts | Artifacts: prune models, then write report.md and history.json."""
     # Prune first, so a failed write cannot skip it.
@@ -394,6 +439,16 @@ def _write_artifacts(
             # So a missing model file reads as a choice.
             "models": models,
             "history": history,
+            # Each LLM call replaced with rules: iteration, stage, reason (refusal/api/format).
+            "llm_fallbacks": fallbacks,
+            "llm_refusals": {
+                "count": sum(1 for item in fallbacks if item.get("reason") == "refusal"),
+                "stages": [
+                    {"iteration": item.get("iteration"), "stage": item.get("stage")}
+                    for item in fallbacks
+                    if item.get("reason") == "refusal"
+                ],
+            },
         }
         (config.run_dir / "history.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False, default=str), encoding="utf-8"

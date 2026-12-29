@@ -276,6 +276,7 @@ def initial_state(card: dict[str, Any], config: RunConfig) -> dict[str, Any]:
         "result": {},
         "critic": {},
         "history": [],
+        "llm_fallbacks": [],
         "iteration": 0,
         "max_iterations": config.max_iterations,
         "stall_count": 0,

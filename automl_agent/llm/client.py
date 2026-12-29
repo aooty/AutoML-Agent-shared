@@ -32,7 +32,31 @@ from ..privacy import assert_clean
 
 
 class LLMUnavailable(RuntimeError):
-    """Raised when a call cannot be finished. The caller then uses its fixed fallback."""
+    """Raised when a call cannot be finished. The caller then uses its fixed fallback.
+
+    ``kind`` is ``api`` (transport or API error), ``format`` (no usable JSON) or
+    ``refusal`` (``stop_reason == "refusal"``; never retried).
+    """
+
+    def __init__(self, message: str, kind: str = "api") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+REFUSAL_MESSAGE = "LLM이 응답을 거절함"
+
+
+def fallback_reason(exc: BaseException | None) -> str:
+    """Name why a node fell back: ``refusal``, ``api`` or ``format`` (``None`` = bad payload)."""
+    if exc is None:
+        return "format"
+    return getattr(exc, "kind", "api")
+
+
+def _raise_if_refused(response: Any) -> None:
+    """_raise_if_refused | Calls: a refusal ends the call at once, with no correction retry."""
+    if getattr(response, "stop_reason", None) == "refusal":
+        raise LLMUnavailable(REFUSAL_MESSAGE, kind="refusal")
 
 
 class TextCompletion(NamedTuple):
@@ -528,6 +552,7 @@ class LLMClient:
             raise
         text = extract_text(response)
         self._archive(label, prompt, system, text, response)
+        _raise_if_refused(response)
         return TextCompletion(text, getattr(response, "stop_reason", None) == "max_tokens")
 
     def complete_json(
@@ -569,6 +594,7 @@ class LLMClient:
                 text or (json.dumps(payload, indent=2, ensure_ascii=False) if payload else ""),
                 response,
             )
+            _raise_if_refused(response)
             if payload is not None:
                 return payload
             last_error = "the response contained no JSON object"
@@ -587,7 +613,9 @@ class LLMClient:
                     },
                 ]
 
-        raise LLMUnavailable(f"structured output failed twice for {prompt_name}: {last_error}")
+        raise LLMUnavailable(
+            f"structured output failed twice for {prompt_name}: {last_error}", kind="format"
+        )
 
     # -- archive -------------------------------------------------------- #
 

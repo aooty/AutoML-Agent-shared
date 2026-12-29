@@ -20,7 +20,7 @@ from ..capabilities import describe as describe_capabilities
 from ..capabilities import explain_claims, threshold_applies, unsupported_claims
 from ..card_view import CRITIC_NO_GOAL, card_view, view_card, view_caveats, view_goal, view_goal_note
 from ..config import RunConfig
-from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
+from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, fallback_reason, render_prompt
 from ..scoring.goal import describe as describe_goal
 from ..scoring.goal import goal_threshold
 from ..scoring.intervals import (
@@ -155,6 +155,7 @@ def critic(state: AutoMLState, *, config: RunConfig) -> dict:
 
     iteration = state_int(state, "iteration") or None
     verdict: dict[str, Any] | None = None
+    error: BaseException | None = None
     if not config.use_llm:
         archive_prompt_only(config, f"critic_iter{iteration or 0}", render_prompt("critic", variables))
     else:
@@ -163,16 +164,23 @@ def critic(state: AutoMLState, *, config: RunConfig) -> dict:
                 "critic", variables, CRITIC_SCHEMA, iteration=iteration
             )
         except (LLMUnavailable, KeyError, OSError) as exc:
+            error = exc
             print(f"  [critic] LLM 진단 실패({exc}) — 규칙 기반 진단으로 폴백합니다")
 
-    verdict = validate_verdict(verdict) or heuristic_verdict(state, config)
+    checked = validate_verdict(verdict)
+    fallbacks = (
+        [{"iteration": iteration, "stage": "critic", "reason": fallback_reason(error)}]
+        if config.use_llm and not checked
+        else []
+    )
+    verdict = checked or heuristic_verdict(state, config)
     if verdict.get("unsupported_claims"):
         # Prescribes something the executor cannot do
         print(
             f"  [critic] 진단이 실행기에 없는 기능을 처방한 것으로 보입니다 — "
             f"{explain_claims(list(verdict['unsupported_claims']))}"
         )
-    return {"critic": verdict, "history": [build_attempt(state, verdict)]}
+    return {"critic": verdict, "history": [build_attempt(state, verdict)], "llm_fallbacks": fallbacks}
 
 
 def cleared_the_bar(state: AutoMLState, config: RunConfig) -> bool:

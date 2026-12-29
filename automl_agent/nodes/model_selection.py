@@ -17,7 +17,7 @@ from typing import Any
 
 from ..card_view import view_card, view_goal, view_goal_note
 from ..config import RunConfig
-from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, render_prompt
+from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, fallback_reason, render_prompt
 from ..scoring.goal import describe as describe_goal
 from ..scoring.intervals import as_number
 from ..scoring.metrics import TASK_CLASSIFICATION, TASK_REGRESSION, card_task
@@ -370,6 +370,7 @@ def model_selection(state: AutoMLState, *, config: RunConfig) -> dict:
 
     iteration = state_int(state, "iteration") or None
     choice: dict[str, Any] | None = None
+    error: BaseException | None = None
     if not config.use_llm:
         archive_prompt_only(
             config,
@@ -382,6 +383,7 @@ def model_selection(state: AutoMLState, *, config: RunConfig) -> dict:
                 "model_selection", variables, selection_schema(task), iteration=iteration
             )
         except (LLMUnavailable, KeyError, OSError) as exc:
+            error = exc
             print(f"  [model_selection] LLM 호출 실패({exc}) — 계획의 후보 모델로 폴백합니다")
 
     proposed = bool(choice)
@@ -394,7 +396,12 @@ def model_selection(state: AutoMLState, *, config: RunConfig) -> dict:
     )
     # Same values as ``plan["source"]`` (``nodes/planning.py``).
     source = "llm" if proposed else ("fallback" if config.use_llm else "rules")
-    return {"model": model, "hyperparams": hyperparams, "selection_source": source}
+    out: dict[str, Any] = {"model": model, "hyperparams": hyperparams, "selection_source": source}
+    if source == "fallback":
+        out["llm_fallbacks"] = [
+            {"iteration": iteration, "stage": "model_selection", "reason": fallback_reason(error)}
+        ]
+    return out
 
 
 def fallback_selection(plan: dict[str, Any], task: str | None = None) -> dict[str, Any]:
