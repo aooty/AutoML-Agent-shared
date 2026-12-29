@@ -20,6 +20,7 @@ from ..graph import stop_condition
 from ..llm.client import LLMClient, LLMUnavailable, archive_prompt_only, fallback_reason, render_prompt
 from ..scoring.goal import describe, goal_threshold
 from ..scoring.intervals import as_number, contains, describe_interval, interval_of
+from ..scoring.metrics import MINIMIZE, direction_of
 from ..state import AutoMLState, build_attempt, describe_budget, goal_met, state_int
 from .holdout import describe as describe_holdout
 from .model_selection import _history_digest, digest_attempt, task_of_state
@@ -210,10 +211,12 @@ def fallback_report(
     iterations = state_int(state, "iteration")
     max_iterations = state_int(state, "max_iterations", config.max_iterations)
 
+    # mae, rmse and other minimised metrics meet the goal from below.
+    sign = "<=" if direction_of(metric) == MINIMIZE else ">="
     verdict_line = (
-        f"목표 `{metric} >= {threshold}`를 **달성**했습니다."
+        f"목표 `{metric} {sign} {threshold}`를 **달성**했습니다."
         if reached
-        else f"목표 `{metric} >= {threshold}`를 **달성하지 못했습니다**."
+        else f"목표 `{metric} {sign} {threshold}`를 **달성하지 못했습니다**."
     )
     # Interval in the summary: a bare score looks exact.
     bounds = interval_of(dict(best.get("metrics") or {}), metric)
