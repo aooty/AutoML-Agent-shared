@@ -35,6 +35,7 @@ from ..scoring.intervals import (
 from ..scoring.metrics import METRICS, MINIMIZE, TASK_CLASSIFICATION, TASK_REGRESSION, direction_of, spec
 from ..state import (
     FAILURE_TYPES,
+    GOAL_METRIC_MISSING,
     AutoMLState,
     build_attempt,
     drop_pinned_seed,
@@ -114,6 +115,8 @@ ERROR_TYPE_MAP: dict[str, str] = {
     "exception": "unknown",
     # Disk problem, not data; keep it out of data_issue.
     "write_failed": "unknown",
+    # status ok, but the model gave no goal metric (e.g. no probabilities for roc_auc).
+    GOAL_METRIC_MISSING: "wrong_model_family",
 }
 
 
@@ -260,13 +263,15 @@ def heuristic_verdict(state: AutoMLState, config: RunConfig) -> dict[str, Any]:
     task = task_of_state(state)
 
     # 1. A training error names the failure.
-    if result.get("status") == "error":
+    if result.get("status") == "error" or result.get("error_type") == GOAL_METRIC_MISSING:
         error_type = str(result.get("error_type") or "")
         failure_type = ERROR_TYPE_MAP.get(error_type, "unknown")
         direction = _direction_for(failure_type, task)
         return {
             "failure_type": failure_type,
-            "evidence": f"학습이 status=error, error_type={error_type or 'unknown'}로 종료됨.",
+            "evidence": (
+                f"학습이 status={result.get('status')}, error_type={error_type or 'unknown'}로 종료됨."
+            ),
             "direction": direction,
             "concrete_changes": _changes_for(failure_type, state, task),
             "unsupported_claims": unsupported_claims(direction),

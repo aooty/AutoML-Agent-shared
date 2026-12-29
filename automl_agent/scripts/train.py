@@ -347,6 +347,9 @@ NATIVE_NAN = {"hist_gbdt", "xgboost"}
 # Accepted by set_params but break fit here
 UNSUPPORTED_BY_HARNESS: dict[str, tuple[str, ...]] = {
     "xgboost": ("eval_set", "callbacks"),
+    # Binary svc gets probabilities from CalibratedClassifierCV; SVC(probability=True) is
+    # deprecated in scikit-learn 1.9 and removed in 1.11.
+    "svc": ("probability",),
 }
 
 # Only these take a string ``early_stopping``
@@ -592,6 +595,12 @@ def build_estimator(
     if dropped:
         log.write(f"dropped hyperparams not applicable to {key}: {sorted(dropped)}")
     log.write(f"estimator={key} applied_hyperparams={mapped}")
+    if key == "svc" and labels is not None and len(set(labels)) == 2:
+        from sklearn.calibration import CalibratedClassifierCV
+
+        # Binary goals (roc_auc, pr_auc, the cut) need predict_proba; SVC alone has none.
+        model = CalibratedClassifierCV(model, ensemble=False)
+        log.write("svc wrapped in CalibratedClassifierCV(ensemble=False) for probabilities")
     built = (
         _wrap_preprocessing(key, model, preprocessing or {}, log)
         if declared is None

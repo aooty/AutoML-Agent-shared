@@ -28,6 +28,9 @@ FAILURE_TYPES: tuple[str, ...] = (
     "unknown",
 )
 
+# error_type of an ok result that has no goal metric (set by ``nodes/training.py``).
+GOAL_METRIC_MISSING = "GoalMetricMissing"
+
 
 # --- Role: state schema ---------------------------------------------------------------
 

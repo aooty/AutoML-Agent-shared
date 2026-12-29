@@ -22,7 +22,7 @@ from ..dataset.targets import DEFAULT_TARGET_MISSING_POLICY, TARGET_MISSING_POLI
 from ..privacy import public_result, register_private
 from ..scoring.goal import goal_threshold
 from ..scoring.metrics import TASK_CLASSIFICATION, TASK_REGRESSION, card_task
-from ..state import AutoMLState, fit_share_sec, state_int
+from ..state import GOAL_METRIC_MISSING, AutoMLState, fit_share_sec, metric_value, state_int
 
 # --- Role: training run ---------------------------------------------------------------
 
@@ -99,6 +99,10 @@ def training(state: AutoMLState, *, config: RunConfig) -> dict:
 
     result.setdefault("status", "error")
     result.setdefault("metrics", {})
+    goal_metric = str((state.get("goal") or {}).get("metric", config.metric))
+    if result["status"] == "ok" and metric_value(result, goal_metric) is None:
+        # Trained, but nothing to judge it by; the critic reads this error_type.
+        result["error_type"] = GOAL_METRIC_MISSING
     result["wall_time_sec"] = round(elapsed, 3)
     result["returncode"] = returncode
 
