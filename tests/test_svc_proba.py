@@ -35,7 +35,7 @@ def main():
         )
         model.fit(x, y)
     final = model.steps[-1][1]
-    assert type(final).__name__ == "CalibratedClassifierCV" and final.ensemble is False, final
+    assert type(final).__name__ == "CalibratedSVC" and final.ensemble is False, final
     assert final.estimator.probability is not True and final.estimator.C == 2.0
     assert "probability" in dropped and "probability" not in applied, (applied, dropped)
     proba = model.predict_proba(x)[:, 1]

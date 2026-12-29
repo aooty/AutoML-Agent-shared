@@ -596,11 +596,12 @@ def build_estimator(
         log.write(f"dropped hyperparams not applicable to {key}: {sorted(dropped)}")
     log.write(f"estimator={key} applied_hyperparams={mapped}")
     if key == "svc" and labels is not None and len(set(labels)) == 2:
-        from sklearn.calibration import CalibratedClassifierCV
+        from automl_agent.estimators import CalibratedSVC
 
         # Binary goals (roc_auc, pr_auc, the cut) need predict_proba; SVC alone has none.
-        model = CalibratedClassifierCV(model, ensemble=False)
-        log.write("svc wrapped in CalibratedClassifierCV(ensemble=False) for probabilities")
+        # Labels stay the SVC's own, so class_weight still acts on predict.
+        model = CalibratedSVC(model, ensemble=False)
+        log.write("svc wrapped in CalibratedSVC(ensemble=False): calibrated probabilities, SVC labels")
     built = (
         _wrap_preprocessing(key, model, preprocessing or {}, log)
         if declared is None
