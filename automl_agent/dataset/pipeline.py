@@ -9,6 +9,7 @@ Roles:
 
 from __future__ import annotations
 
+import math
 from itertools import combinations
 from typing import Any
 
@@ -134,9 +135,25 @@ def _impute_step(
         )
         remainder_strategy = DEFAULT_IMPUTE
 
-    def make(strategy: str, fill: Any) -> Any:
+    def fill_of(source: dict[str, Any]) -> float:
+        raw = source.get("fill_value", 0.0)
+        if raw is None or isinstance(raw, bool):
+            if raw is not None:
+                log.write(f"impute: fill_value={raw!r} is not numeric, using 0.0")
+            return 0.0
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            log.write(f"impute: fill_value={raw!r} is not numeric, using 0.0")
+            return 0.0
+        if not math.isfinite(value):
+            log.write(f"impute: fill_value={raw!r} is not finite, using 0.0")
+            return 0.0
+        return value
+
+    def make(strategy: str, fill: float) -> Any:
         if strategy == "constant":
-            return SimpleImputer(strategy="constant", fill_value=float(fill))
+            return SimpleImputer(strategy="constant", fill_value=fill)
         return SimpleImputer(strategy=strategy)
 
     transformers: list[tuple[str, Any, list[int]]] = []
@@ -158,21 +175,26 @@ def _impute_step(
         transformers.append(
             (
                 f"g{number}",
-                "passthrough" if strategy == IMPUTE_NONE else make(strategy, group.get("fill_value", 0.0)),
+                "passthrough" if strategy == IMPUTE_NONE else make(strategy, fill_of(group)),
                 positions,
             )
         )
         labels.append(f"{strategy}: {label}")
 
+    remainder_fill = fill_of(spec)
     if not transformers:
         if remainder_strategy == IMPUTE_NONE:
             # Nothing to build: every column keeps its NaN.
             return None
-        return make(remainder_strategy, 0.0), list(columns), remainder_strategy
+        return make(remainder_strategy, remainder_fill), list(columns), remainder_strategy
 
     step = ColumnTransformer(
         transformers,
-        remainder="passthrough" if remainder_strategy == IMPUTE_NONE else make(remainder_strategy, 0.0),
+        remainder=(
+            "passthrough"
+            if remainder_strategy == IMPUTE_NONE
+            else make(remainder_strategy, remainder_fill)
+        ),
         # Dense output, as in :func:`_partial`.
         sparse_threshold=0.0,
     )
@@ -289,9 +311,26 @@ def build_steps(
     applied: list[str] = []
     names = list(columns)
     seen: dict[str, int] = {}
-    # Starts at ``native_nan``, not ``True``
-    nan_possible = native_nan
-    for entry in spec if isinstance(spec, list) else []:
+    # Starts at True when native_nan or when the spec declares its own impute step
+    # (in which case _wrap_declared does not prepend an auto-imputer before interactions).
+    # Without a declared impute step, _wrap_declared inserts auto-impute after the last
+    # appending step, so any interactions before that position still sees raw NaNs.
+    entries = spec if isinstance(spec, list) else []
+    has_declared_impute = any(
+        isinstance(entry, dict) and str(entry.get("step") or "").strip().lower() == STEP_IMPUTE
+        for entry in entries
+    )
+    last_appending = max(
+        (
+            index
+            for index, entry in enumerate(entries)
+            if isinstance(entry, dict)
+            and str(entry.get("step") or "").strip().lower() in APPENDING_STEPS
+        ),
+        default=-1,
+    )
+    nan_possible = native_nan or has_declared_impute
+    for index, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
         name = str(entry.get("step") or "").strip().lower()
@@ -303,7 +342,8 @@ def build_steps(
             if built is not None and not _leaves_nan(entry, native_nan):
                 nan_possible = False
         elif name == STEP_INTERACTIONS:
-            built = _interactions_step(entry, names, log, nan_possible)
+            before_auto_impute = not native_nan and not has_declared_impute and index <= last_appending
+            built = _interactions_step(entry, names, log, nan_possible or before_auto_impute)
         elif name == STEP_SCALE:
             built = _scale_step(entry, names, log)
         else:

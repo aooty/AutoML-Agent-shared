@@ -281,6 +281,11 @@ def fallback_report(
             f"- model: `{best.get('model')}`",
             f"- hyperparams: {_format_hyperparams(best.get('hyperparams') or {})}",
             f"- preprocessing: {_format_hyperparams(best.get('preprocessing') or {})}",
+            *(
+                [f"- pipeline: {' -> '.join(str(step) for step in best['applied_pipeline'])}"]
+                if best.get("applied_pipeline")
+                else []
+            ),
             f"- {metric}: {best_score:.4f}" if best_score is not None else f"- {metric}: 없음",
             f"- 전체 지표: {_format_hyperparams(best.get('metrics') or {})}",
             f"- 학습 시간: {best.get('train_time_sec')}초",

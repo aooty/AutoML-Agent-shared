@@ -39,7 +39,7 @@ def main():
     assert final.estimator.probability is not True and final.estimator.C == 2.0
     assert "probability" in dropped and "probability" not in applied, (applied, dropped)
     proba = model.predict_proba(x)[:, 1]
-    assert proba.shape == (120,) and 0 <= proba.min() and proba.max() <= 1
+    assert proba.shape == (120,) and proba.min() >= 0 and proba.max() <= 1
 
     # 2. multiclass: plain SVC (macro F1 needs no probabilities)
     model3, _, _ = build_estimator("svc", {}, 42, LogBuffer(), labels=[0, 1, 2])
@@ -53,6 +53,7 @@ def main():
     state.update({"iteration": 1, "model": "svc", "plan": {}, "goal": {"metric": "roc_auc"}})
 
     def fake_run(command, *, timeout, label):
+        del timeout, label
         out = Path(command[command.index("--out") + 1])
         out.write_text(json.dumps({"status": "ok", "metrics": {"f1": 0.8}}), encoding="utf-8")
         return 0, ""

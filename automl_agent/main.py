@@ -31,6 +31,7 @@ from .config import (
     BEDROCK_FLAG_ENV,
     DEFAULT_DRY_RUN_SCENARIO,
     DEFAULT_KEEP_MODELS,
+    DEFAULT_LLM_MODEL,
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_METRIC,
     DEFAULT_TIME_BUDGET_SEC,
@@ -43,7 +44,7 @@ from .config import (
     use_bedrock,
 )
 from .dataset.caveats import card_caveats, card_operator_caveats, store_caveats
-from .dataset.source import as_source
+from .dataset.source import URL_SCHEME, as_source
 from .dataset.targets import DEFAULT_TARGET_MISSING_POLICY, TARGET_MISSING_POLICIES
 from .graph import build_graph, build_state_graph, make_checkpointer
 
@@ -627,7 +628,7 @@ def assert_resumable_data(reference: dict[str, Any], thread_id: str) -> None:
     No data path means built data, so nothing to check.
     """
     path = str(reference.get("path") or "")
-    if not path or Path(path).exists():
+    if not path or URL_SCHEME.match(path) or Path(path).exists():
         return
     raise SystemExit(
         f"오류: 이 실행이 학습에 쓰던 데이터 파일이 없습니다 ({path}).\n"
@@ -801,8 +802,8 @@ def best_iteration(config: RunConfig) -> int | None:
         if isinstance(iteration, int):
             return iteration
     path = config.run_dir / "history.json"
-    if path.exists():
-        digest = json.loads(path.read_text(encoding="utf-8"))
+    digest = read_json_object(path)
+    if digest is not None:
         iteration = (dict(digest.get("best") or {})).get("iteration")
         if isinstance(iteration, int):
             return iteration
@@ -937,7 +938,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--data",
         required=True,
         help="프로파일링할 출처. CSV 경로, sqlite 파일 경로(.db/.sqlite/.sqlite3), 또는 "
-        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. DB 출처에는 --table 또는 --query 가 필요합니다",
+        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. "
+        "DB 출처에는 --table 또는 --query 가 필요합니다",
     )
     profile_parser.add_argument(
         "--table",
@@ -1018,7 +1020,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--data",
         default=None,
         help="원본 데이터의 출처 — CSV 경로, sqlite 파일 경로(.db/.sqlite/.sqlite3), 또는 "
-        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. 카드 없이 주면 profiling 노드가 카드를 만듭니다. "
+        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. "
+        "카드 없이 주면 profiling 노드가 카드를 만듭니다. "
         "이 문자열은 data_ref 채널에만 들어가고 프롬프트에는 포함되지 않습니다.",
     )
     run_parser.add_argument(
@@ -1127,7 +1130,7 @@ def build_parser() -> argparse.ArgumentParser:
         "필요가 없고, 카드와 다른 값을 주면 기준선과 비교할 수 없다는 이유로 실행이 중단됩니다.",
     )
     run_parser.add_argument("--seed", type=int, default=42, help="난수 시드")
-    run_parser.add_argument("--model", default="claude-opus-5", help="사용할 Claude 모델 ID")
+    run_parser.add_argument("--model", default=DEFAULT_LLM_MODEL, help="사용할 Claude 모델 ID")
     run_parser.add_argument(
         "--proposer-model",
         default="",
@@ -1167,7 +1170,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--data",
         required=True,
         help="예측할 출처. CSV 경로, sqlite 파일 경로(.db/.sqlite/.sqlite3), 또는 "
-        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. DB 출처에는 --table 또는 --query 가 필요합니다",
+        "SQLAlchemy 접속 URL. CSV의 첫 줄은 반드시 열 이름이어야 합니다. "
+        "DB 출처에는 --table 또는 --query 가 필요합니다",
     )
     predict_parser.add_argument(
         "--table",

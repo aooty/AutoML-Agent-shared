@@ -22,7 +22,9 @@ CARD_VIEWS = ("full", "no_baseline", "schema")
 HIDDEN = "제공되지 않음"
 GOAL_KEYS = ("metric", "direction", "substituted_from")
 # Critic's frame is "explain the miss"; without a bar it needs another yardstick.
-CRITIC_NO_GOAL = "목표값이 없으므로 목표와의 거리 대신 학습·검증 점수 차이와 이전 시도 대비 변화로 진단하십시오."
+CRITIC_NO_GOAL = (
+    "목표값이 없으므로 목표와의 거리 대신 학습·검증 점수 차이와 이전 시도 대비 변화로 진단하십시오."
+)
 
 SCHEMA_KEYS = ("name", "task", "target_column", "n_rows", "n_features", "n_classes", OPERATOR_CAVEATS_KEY)
 SCHEMA_FEATURE_KEYS = ("name", "dtype", "kind", "usable_by_executor")
@@ -90,7 +92,8 @@ if __name__ == "__main__":
         note = view_goal_note(full_goal, "auto 모드 — roc_auc 0.6 이상")
         hidden = "roc_auc를 최대화합니다. 목표값은 제공되지 않습니다."
         assert note == ("auto 모드 — roc_auc 0.6 이상" if v == "full" else hidden)
-        assert ("skew" in shown["features"][0]) == (v != "schema") and ("class_balance" in shown) == (v != "schema")
+        assert ("skew" in shown["features"][0]) == (v != "schema")
+        assert ("class_balance" in shown) == (v != "schema")
         mixed = {"caveats": ["op line", "machine line"], "operator_caveats": ["op line"]}
         assert ("machine line" in view_caveats(mixed)) == (v != "schema") and "op line" in view_caveats(mixed)
         assert (view_caveats({"caveats": ["old line"]}) == HIDDEN) == (v == "schema")

@@ -409,15 +409,87 @@ def enforce_novelty(
             }
             break
     else:
-        # Every model was tried: change the hyperparameters instead.
-        hyperparams = dict(plan.get("hyperparams") or {})
-        hyperparams["learning_rate"] = round(float(hyperparams.get("learning_rate", 0.1)) * 0.5, 5)
-        hyperparams["max_iter"] = int(hyperparams.get("max_iter", 200)) + 100 * len(history)
-        plan["hyperparams"] = sanitise_hyperparams(hyperparams)
+        # Every model was tried: perturb a parameter the top candidate actually reads
+        # until the resulting signature is genuinely unseen.
+        base_hyperparams = dict(plan.get("hyperparams") or {})
+        top_entry = _entry_of(top, task)
+        params = set(top_entry["params"]) if top_entry is not None else set()
+        for offset in range(1, len(history) + 20):
+            hyperparams = _perturb_hyperparams(base_hyperparams, params, offset)
+            candidate_sig = (
+                top,
+                _signature(
+                    hyperparams,
+                    top,
+                    task,
+                    preprocessing=plan.get("preprocessing"),
+                    extra_keys=applied_keys.get(top, frozenset()),
+                    seed=seed,
+                    tune_threshold=plan.get("tune_threshold"),
+                    spec=plan.get("pipeline"),
+                ),
+            )
+            if candidate_sig not in seen:
+                plan["hyperparams"] = hyperparams
+                break
+        else:
+            plan["hyperparams"] = _perturb_hyperparams(base_hyperparams, params, 1)
         plan["changes_from_last"] = (
             f"{plan.get('changes_from_last', '')} / 모든 모델을 시도했으므로 하이퍼파라미터를 변형"
         ).strip(" /")
     return plan
+
+
+def _perturb_hyperparams(
+    base: dict[str, Any], params: set[str], step: int
+) -> dict[str, Any]:
+    """_perturb_hyperparams | Novelty guard: deterministically vary a model-supported knob by ``step``."""
+    hyperparams = dict(base)
+    if "learning_rate" in params:
+        raw = hyperparams.get("learning_rate")
+        current = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0.1
+        hyperparams["learning_rate"] = round(max(1e-4, current * (0.75**step)), 5)
+        if "max_iter" in params:
+            raw_iter = hyperparams.get("max_iter")
+            if isinstance(raw_iter, (int, float)) and not isinstance(raw_iter, bool):
+                cur_iter = int(raw_iter)
+            else:
+                cur_iter = 200
+            hyperparams["max_iter"] = cur_iter + 100 * step
+    elif "C" in params:
+        raw = hyperparams.get("C")
+        current = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 1.0
+        # Alternate upward and downward so repeated perturbations never saturate at one bound.
+        power = (step + 1) // 2
+        factor = (1.7**power) if step % 2 == 1 else (1.7 ** (-power))
+        hyperparams["C"] = round(current * factor, 5)
+    elif "alpha" in params:
+        raw = hyperparams.get("alpha")
+        current = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 1.0
+        power = (step + 1) // 2
+        factor = (0.5**power) if step % 2 == 1 else (2.0**power)
+        hyperparams["alpha"] = round(current * factor, 6)
+    elif "n_estimators" in params:
+        raw = hyperparams.get("n_estimators")
+        current = int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 300
+        hyperparams["n_estimators"] = current + 100 * step
+    elif "n_neighbors" in params:
+        raw = hyperparams.get("n_neighbors")
+        current = int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 5
+        hyperparams["n_neighbors"] = current + 2 * step
+    elif "max_depth" in params:
+        raw = hyperparams.get("max_depth")
+        current = int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 6
+        hyperparams["max_depth"] = ((current + 2 * step - 2) % 60) + 2
+    elif "max_iter" in params:
+        raw = hyperparams.get("max_iter")
+        current = int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 200
+        hyperparams["max_iter"] = current + 100 * step
+    else:
+        # Spread across (0.15, 0.98) without clamping to a constant after 10 steps.
+        frac = 0.95 - 0.04 * (step % 20) - 0.003 * ((step // 20) % 10)
+        hyperparams["train_subsample"] = round(max(0.15, frac), 4)
+    return sanitise_hyperparams(hyperparams)
 
 
 def _signature(

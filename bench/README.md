@@ -4,7 +4,7 @@
 판정 11 + `__init__.py`), 실행 스크립트 10개(`scripts/`), 실행 아카이브 151개(`runs/`)가 들어
 있습니다.
 
-**측정 문서 12개는 이 폴더가 아니라 [`docs/`](../docs/)에 있습니다.** 설계 문서와 같은 자리에
+**측정 문서 12개는 이 폴더가 아니라 비공개 `docs/`에 있습니다.** 설계 문서와 같은 자리에
 모아 두었습니다 — 이 폴더에는 돌아가는 것만 남깁니다.
 
 **이 파일은 지도일 뿐이고 판정을 내지 않습니다.** 아래 표의 숫자는 전부 각 문서에서 옮긴
@@ -15,9 +15,9 @@
 
 | 순서 | 읽을 것 | 왜 |
 | --- | --- | --- |
-| 1 | [RESULTS.md](../docs/RESULTS.md) | 이 저장소의 핵심 주장을 처음 측정한 문서입니다. 세 팔(`llm` / `--no-llm` / random search)을 같은 예산·같은 분할로 비교합니다 |
-| 2 | [REPEATS.md](../docs/REPEATS.md) | **자를 재는 문서입니다.** 같은 설정을 다시 돌리면 점수가 얼마나 흔들리는지. 이 수를 모르면 위 문서의 Δ를 읽을 수 없습니다 |
-| 3 | [HARD-BAR.md](../docs/HARD-BAR.md) → [BAR-NOISE.md](../docs/BAR-NOISE.md) | 가장 어려운 조건에서 다시 물은 것과, 그 판정이 쓴 자를 그 조건에서 직접 잰 것. **두 번째가 첫 번째의 결론 하나를 뒤집습니다** |
+| 1 | `docs/RESULTS.md` | 이 저장소의 핵심 주장을 처음 측정한 문서입니다. 세 팔(`llm` / `--no-llm` / random search)을 같은 예산·같은 분할로 비교합니다 |
+| 2 | `docs/REPEATS.md` | **자를 재는 문서입니다.** 같은 설정을 다시 돌리면 점수가 얼마나 흔들리는지. 이 수를 모르면 위 문서의 Δ를 읽을 수 없습니다 |
+| 3 | `docs/HARD-BAR.md` → `docs/BAR-NOISE.md` | 가장 어려운 조건에서 다시 물은 것과, 그 판정이 쓴 자를 그 조건에서 직접 잰 것. **두 번째가 첫 번째의 결론 하나를 뒤집습니다** |
 
 나머지는 특정 질문에 대한 답이라 필요할 때 찾아 읽으면 됩니다.
 
@@ -27,7 +27,7 @@
 결과는 문서 본문을 고치지 않고 **날짜 붙은 `# 결과` 절**로 보탭니다. git 히스토리가 순서를
 증명하므로, 결과를 보고 기준을 정한 것이 아님을 제3자가 확인할 수 있습니다.
 
-대조군은 **CLI 플래그가 아니라 git worktree**로 만듭니다 ([ROWBUDGET.md:50](../docs/ROWBUDGET.md)이 세운
+대조군은 **CLI 플래그가 아니라 git worktree**로 만듭니다 (`docs/ROWBUDGET.md:50`이 세운
 관례). 실험용 플래그가 제품에 남지 않고, 남는 것은 스크립트와 판정뿐입니다.
 
 판정 상태는 두 가지입니다 — `ok`와 `refused`. 지문이 어긋나거나 팔이 빠지면 추측하지 않고
@@ -37,18 +37,18 @@
 
 | 문서 | 물은 것 | 판정 | 판정 파일 |
 | --- | --- | --- | --- |
-| [RESULTS.md](../docs/RESULTS.md) | `llm` 팔이 random search를 이기는가 | **기준 충족** — 시드42 이진 4개 중 3개에서 이김 (spambase 구분 안 됨) | `seed4{2,3,4}.json` · `jungle-chess-seed42.json` |
-| [REPEATS.md](../docs/REPEATS.md) | 같은 설정 반복의 산포가 CI 반폭의 절반을 넘는가 | **R1 미충족** — span 중앙값 0.0051, 반폭 0.0122, 비 **0.42**. 그러나 **R2 확인** — 같은 설정 반복끼리의 짝지은 Δ가 **12쌍 중 4쌍에서 0을 벗어났습니다** | `repeats-seed42.json` |
-| [REPLAN.md](../docs/REPLAN.md) | 진단·재계획이 예산을 점수로 바꾸는가 | **구분되지 않음** — 이김 1 / 걸침 2 / 짐 0 (과반 2 필요) | `replan-seed42.json` |
-| [ROWBUDGET.md](../docs/ROWBUDGET.md) | row budget 절이 계획을 바꾸는가 | **P1 충족** — 이진 4개 중 3개에서 계획이 달라짐. P2 예고=실측 일치 | `rowbudget-seed42.json` |
-| [SPG.md](../docs/SPG.md) | `--search-past-goal`이 점수를 올리는가 | **구분되지 않음** — 이김 0 / 걸침 3 / 짐 1. 결론: 점수가 아니라 **정보를 사는 거래** | `spg-seed42.json` |
-| [PROMPT-REDO.md](../docs/PROMPT-REDO.md) | 헤드라인 표가 지금 프롬프트에서도 나오는가 | **기준 충족** — 이긴 데이터셋까지 기록과 같음 | `prompt-redo-seed42.json` |
-| [REPLAN-SEEDS.md](../docs/REPLAN-SEEDS.md) | 재계획 이득이 시드와 새 프롬프트를 견디는가 | **기준 충족** — 세 시드 다, 최소 Δ +0.0507 | `replan-seeds-speeddating.json` |
-| [REGISTRY-GAP.md](../docs/REGISTRY-GAP.md) | jungle-chess에서 `llm` 팔이 왜 졌는가 | **수리** — 고장난 것은 계획 능력이 아니라 **계획이 읽은 목록**이었습니다 | (문서만) |
-| [WEIGHT-LEVER.md](../docs/WEIGHT-LEVER.md) | speeddating의 이김이 카드에서 읽은 한 수였는가 | **부분 지지** — 회수 충족, 남은 격차 깨짐, 차등 충족. API 0원 | `weight-lever.json` |
-| [WEIGHT-START.md](../docs/WEIGHT-START.md) | 사다리 첫 단을 카드 비율로 옮긴 코드가 루프에서도 값을 내는가 | **판정 A: 처방이 산다** (게이트 셋 전부 통과). **판정 B: 구분되지 않음 — 이김 1개가 0개가 됩니다.** API 0원 | `weight-start.json` |
-| [HARD-BAR.md](../docs/HARD-BAR.md) | 루프가 실제로 돌 때 LLM이 규칙 폴백을 이기는가 | **구분되지 않음** — 이김 1 / 그 밖 1 / 짐 2 (3 필요) | `hard-bar.json` |
-| [BAR-NOISE.md](../docs/BAR-NOISE.md) | 위 판정이 쓴 자를 그 조건에서 직접 재면 | **N1 충족** (0.59배) · **N2 갈림** · N3 확인 · N4 관찰 | `bar-noise.json` |
+| `RESULTS.md` | `llm` 팔이 random search를 이기는가 | **기준 충족** — 시드42 이진 4개 중 3개에서 이김 (spambase 구분 안 됨) | `seed4{2,3,4}.json` · `jungle-chess-seed42.json` |
+| `REPEATS.md` | 같은 설정 반복의 산포가 CI 반폭의 절반을 넘는가 | **R1 미충족** — span 중앙값 0.0051, 반폭 0.0122, 비 **0.42**. 그러나 **R2 확인** — 같은 설정 반복끼리의 짝지은 Δ가 **12쌍 중 4쌍에서 0을 벗어났습니다** | `repeats-seed42.json` |
+| `REPLAN.md` | 진단·재계획이 예산을 점수로 바꾸는가 | **구분되지 않음** — 이김 1 / 걸침 2 / 짐 0 (과반 2 필요) | `replan-seed42.json` |
+| `ROWBUDGET.md` | row budget 절이 계획을 바꾸는가 | **P1 충족** — 이진 4개 중 3개에서 계획이 달라짐. P2 예고=실측 일치 | `rowbudget-seed42.json` |
+| `SPG.md` | `--search-past-goal`이 점수를 올리는가 | **구분되지 않음** — 이김 0 / 걸침 3 / 짐 1. 결론: 점수가 아니라 **정보를 사는 거래** | `spg-seed42.json` |
+| `PROMPT-REDO.md` | 헤드라인 표가 지금 프롬프트에서도 나오는가 | **기준 충족** — 이긴 데이터셋까지 기록과 같음 | `prompt-redo-seed42.json` |
+| `REPLAN-SEEDS.md` | 재계획 이득이 시드와 새 프롬프트를 견디는가 | **기준 충족** — 세 시드 다, 최소 Δ +0.0507 | `replan-seeds-speeddating.json` |
+| `REGISTRY-GAP.md` | jungle-chess에서 `llm` 팔이 왜 졌는가 | **수리** — 고장난 것은 계획 능력이 아니라 **계획이 읽은 목록**이었습니다 | (문서만) |
+| `WEIGHT-LEVER.md` | speeddating의 이김이 카드에서 읽은 한 수였는가 | **부분 지지** — 회수 충족, 남은 격차 깨짐, 차등 충족. API 0원 | `weight-lever.json` |
+| `WEIGHT-START.md` | 사다리 첫 단을 카드 비율로 옮긴 코드가 루프에서도 값을 내는가 | **판정 A: 처방이 산다** (게이트 셋 전부 통과). **판정 B: 구분되지 않음 — 이김 1개가 0개가 됩니다.** API 0원 | `weight-start.json` |
+| `HARD-BAR.md` | 루프가 실제로 돌 때 LLM이 규칙 폴백을 이기는가 | **구분되지 않음** — 이김 1 / 그 밖 1 / 짐 2 (3 필요) | `hard-bar.json` |
+| `BAR-NOISE.md` | 위 판정이 쓴 자를 그 조건에서 직접 재면 | **N1 충족** (0.59배) · **N2 갈림** · N3 확인 · N4 관찰 | `bar-noise.json` |
 
 문서 없이 모듈만 있는 것이 하나 있습니다 — `class_weight_key.py`. 아래 정정 사슬의 세 번째
 줄이 그것입니다.
@@ -169,8 +169,8 @@
 
 | 어디 | 무엇 |
 | --- | --- |
-| [HARD-BAR.md:26](../docs/HARD-BAR.md#L26) · [:114](../docs/HARD-BAR.md#L114) | `run_prompt_redo.sh`를 줄 번호까지 걸어 둔 링크 둘. **링크로는 열리지 않습니다** |
-| [BAR-NOISE.md:116](../docs/BAR-NOISE.md#L116) · [PROMPT-REDO.md:260](../docs/PROMPT-REDO.md#L260) · [REPEATS.md:144](../docs/REPEATS.md#L144) · [REPLAN-SEEDS.md:200](../docs/REPLAN-SEEDS.md#L200) · [ROWBUDGET.md:128](../docs/ROWBUDGET.md#L128) · [SPG.md:149](../docs/SPG.md#L149) | 산문·명령줄로 적은 `bench/run_*.sh` |
+| `HARD-BAR.md:26` · `:114` | `run_prompt_redo.sh`를 줄 번호까지 걸어 둔 링크 둘. **링크로는 열리지 않습니다** |
+| `BAR-NOISE.md:116` · `PROMPT-REDO.md:260` · `REPEATS.md:144` · `REPLAN-SEEDS.md:200` · `ROWBUDGET.md:128` · `SPG.md:149` | 산문·명령줄로 적은 `bench/run_*.sh` |
 
 **문서 12개도 같은 날 `bench/`에서 `docs/`로 옮겼습니다.** 문서를 가리키는 경로가 54개 파일에
 흩어져 있었고, 그중 판정 파일 11개의 필드 27줄(`"preregistration": "docs/HARD-BAR.md"` 같은
@@ -182,9 +182,9 @@
 `replan.py`, `WEIGHT-START.md`의 `runs/paired/weight-start.json`(각각 `bench/` 아래에 그 이름으로
 있습니다), 그리고 루트에 있던 연구 기록이 `docs/`로 들어가면서 죽은
 `REPLAN-SEEDS.md`와 `RESULTS.md`의 링크 둘(이제 같은 `docs/` 안에 있으니 `../`만 떼면 열립니다). 그리고 산문으로 `bench/<이름>.md`라 적은 곳이 여섯 남아 있습니다
-([HARD-BAR.md:8](../docs/HARD-BAR.md#L8)에 둘 · [:484](../docs/HARD-BAR.md#L484) ·
-[RESULTS.md:54](../docs/RESULTS.md#L54)·[:56](../docs/RESULTS.md#L56) ·
-[WEIGHT-START.md:38](../docs/WEIGHT-START.md#L38)).
+(`HARD-BAR.md:8`에 둘 · `:484` ·
+`RESULTS.md:54`·`:56` ·
+`WEIGHT-START.md:38`).
 
 **`.py`는 옮기지 않았습니다.** 동결 문서 일곱이 `python -m bench.recheck` 같은 실행 명령을
 18곳에서 쓰고, 그건 제3자가 검산할 때 실제로 타이핑하는 명령입니다. 링크는 깨져도 검색 한 번이면

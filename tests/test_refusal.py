@@ -22,7 +22,7 @@ calls = []
 
 
 def fake_create(stop_reason):
-    def _create(self, messages, **_):
+    def _create(_self, _messages, **_):
         calls.append(stop_reason)
         return SimpleNamespace(content=[], stop_reason=stop_reason, usage=None)
 

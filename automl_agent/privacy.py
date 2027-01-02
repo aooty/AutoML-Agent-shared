@@ -10,10 +10,12 @@ Roles:
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
 
+from .dataset.source import URL_SCHEME
 from .scoring.intervals import (
     PAIRED_FIELDS,
     PAIRED_KEY,
@@ -44,20 +46,31 @@ _MIN_PRIVATE_LEN = 4
 def register_private(*values: Any) -> None:
     """Register paths as strings no prompt may contain: as given, resolved, and file name.
 
-    Forms shorter than ``_MIN_PRIVATE_LEN`` are skipped.
+    Network DB URLs register the full URL and authority/path after ``://``, skipping bare
+    extensionless database names like ``data`` that appear in prompt prose. Local files
+    (with or without an extension) and file-backed URLs (e.g. ``sqlite:///.../file.db``)
+    still register their file name. Forms shorter than ``_MIN_PRIVATE_LEN`` are skipped.
     """
     for value in values:
         if not value:
             continue
         text = str(value)
         candidates = {text, text.replace("\\", "/")}
-        path = Path(text)
-        candidates.add(path.name)
-        try:
-            resolved = str(path.resolve())
-            candidates.update({resolved, resolved.replace("\\", "/")})
-        except OSError:  # pragma: no cover - resolve() on a hostile path
-            pass
+        if URL_SCHEME.match(text):
+            after_scheme = text.split("://", 1)[1]
+            if after_scheme:
+                candidates.add(after_scheme)
+                url_path = Path(after_scheme.split("?", 1)[0])
+                if text.lower().startswith("sqlite:") or url_path.suffix:
+                    candidates.add(url_path.name)
+        else:
+            path = Path(text)
+            candidates.add(path.name)
+            try:
+                resolved = str(path.resolve())
+                candidates.update({resolved, resolved.replace("\\", "/")})
+            except OSError:  # pragma: no cover - resolve() on a hostile path
+                pass
         _PRIVATE.update(item for item in candidates if len(item) >= _MIN_PRIVATE_LEN)
 
 
@@ -112,8 +125,11 @@ def assert_clean(text: str, label: str = "prompt") -> str:
 
     The two cases differ on purpose
     """
+    case_insensitive = os.name == "nt"
+    haystack = text.casefold() if case_insensitive else text
     for secret in _PRIVATE:
-        if secret in text:
+        needle = secret.casefold() if case_insensitive else secret
+        if needle in haystack:
             raise RawDataLeak(
                 f"{label}: 프롬프트에 비공개 데이터 참조가 포함되어 전송을 중단했습니다 "
                 f"(길이 {len(secret)}자 문자열이 일치). "

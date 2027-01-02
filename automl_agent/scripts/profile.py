@@ -515,7 +515,9 @@ def build_card(
         "class_balance": balance or None,
         "imbalance_ratio": round(balance[0] / balance[-1], 2) if balance and balance[-1] else None,
         "missing": {
-            "overall_rate": round(float(features.isna().to_numpy().mean()), 4),
+            "overall_rate": round(float(features.isna().to_numpy().mean()), 4)
+            if features.size
+            else 0.0,
             "columns_with_missing": sum(1 for item in profiles if item["missing_rate"] > 0),
             "worst_rate": max((item["missing_rate"] for item in profiles), default=0.0),
         },

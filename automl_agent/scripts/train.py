@@ -312,7 +312,11 @@ def guard_memory(x_arr: Any, cfg: dict[str, Any], log: LogBuffer) -> None:
     rows, cols = int(x_arr.shape[0]), int(x_arr.shape[1])
     hyperparams = dict(cfg.get("hyperparams") or {})
     batch = hyperparams.get("batch_size")
-    working_rows = min(rows, int(batch)) if isinstance(batch, int) and batch > 0 else rows
+    working_rows = (
+        min(rows, int(batch))
+        if isinstance(batch, int) and not isinstance(batch, bool) and batch > 0
+        else rows
+    )
     # Tree ensembles hold several copies of the working set.
     copies = 4 if cfg.get("model") in {"random_forest", "extra_trees", "gradient_boosting"} else 2
     if str(hyperparams.get("precision", "")).lower() in {"fp16", "float16", "half"}:
@@ -1689,10 +1693,24 @@ def run_training(
     subsample = as_number((cfg.get("hyperparams") or {}).get("train_subsample"))
     if subsample is not None and 0 < subsample < 1:
         keep = max(50, int(len(x_train) * subsample))
-        x_train, y_train = x_train[:keep], y_train[:keep]
         if groups_train is not None:
-            groups_train = groups_train[:keep]
-        log.write(f"train_subsample={subsample} -> {keep} rows")
+            import numpy as np
+
+            unique_groups, group_counts = np.unique(groups_train, return_counts=True)
+            rng = np.random.default_rng(seed)
+            order = rng.permutation(len(unique_groups))
+            cumulative = np.cumsum(group_counts[order])
+            take = min(len(unique_groups), int(np.searchsorted(cumulative, keep, side="left")) + 1)
+            chosen = unique_groups[order[:take]]
+            mask = np.isin(groups_train, chosen)
+            x_train, y_train, groups_train = x_train[mask], y_train[mask], groups_train[mask]
+            log.write(
+                f"train_subsample={subsample} -> {len(x_train)} rows "
+                f"({len(chosen)}/{len(unique_groups)} groups)"
+            )
+        else:
+            x_train, y_train = x_train[:keep], y_train[:keep]
+            log.write(f"train_subsample={subsample} -> {keep} rows")
 
     # Cut rows leave train before the fit.
     cut = hold_back_cut(cfg, x_train, y_train, groups_train, seed, task=task, n_classes=n_classes, log=log)
@@ -1873,7 +1891,7 @@ def score_saved_model(
         average,
         log,
         task=task,
-        interval_metric=canonical(str(cfg.get("metric") or "f1")),
+        interval_metric=goal_metric(cfg, task),
         groups=splits.groups_test,
         seed=seed,
         resamples=bootstrap_resamples(cfg),

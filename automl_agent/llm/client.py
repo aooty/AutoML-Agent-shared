@@ -448,16 +448,27 @@ class LLMClient:
                 **self._request_kwargs(messages, system, max_tokens, schema)
             )
         except anthropic.BadRequestError as exc:
-            # Bedrock rejects `output_config`; switch to tool use for good.
-            if schema is None or self._structured_mode != "output_config":
+            # Bedrock rejects `output_config`; switch to tool use only when the error is
+            # plausibly about output_config and the retry actually succeeds.
+            error_text = describe_api_error(exc).lower()
+            unrelated = any(
+                token in error_text
+                for token in ("prompt is too long", "context length", "credit", "billing")
+            )
+            if schema is None or self._structured_mode != "output_config" or unrelated:
                 raise LLMUnavailable(f"API rejected the request: {describe_api_error(exc)}") from exc
+            previous_mode = self._structured_mode
             self._structured_mode = "tool"
             try:
                 return client.messages.create(
                     **self._request_kwargs(messages, system, max_tokens, schema)
                 )
             except anthropic.APIStatusError as retry_exc:
+                self._structured_mode = previous_mode
                 raise LLMUnavailable(describe_api_error(retry_exc)) from retry_exc
+            except anthropic.APIConnectionError as retry_exc:
+                self._structured_mode = previous_mode
+                raise LLMUnavailable(f"could not reach the API: {retry_exc}") from retry_exc
         except anthropic.RateLimitError as exc:
             raise LLMUnavailable(f"rate limited after retries: {describe_api_error(exc)}") from exc
         except anthropic.APIStatusError as exc:
@@ -718,8 +729,21 @@ def extract_structured(response: Any) -> dict[str, Any] | None:
     text = extract_text(response)
     if not text:
         return None
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+    for candidate in _json_candidates(text):
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _json_candidates(text: str) -> list[str]:
+    """_json_candidates | Response reading: raw text, plus any fenced JSON blocks inside it."""
+    candidates = [text]
+    for match in re.finditer(r"```(?:json)?\s*\n?(.*?)\n?```", text, re.S | re.IGNORECASE):
+        body = match.group(1).strip()
+        if body:
+            candidates.append(body)
+    return candidates

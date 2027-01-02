@@ -4,6 +4,7 @@ Run: python tests/test_calibrated_svc.py
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -65,9 +66,15 @@ def main():
     cols = [f"x{i}" for i in range(4)]
     pd.DataFrame(x, columns=cols).assign(y=y).to_csv(tmp / "train.csv", index=False)
     pd.DataFrame(x_test, columns=cols).to_csv(tmp / "test.csv", index=False)
-    cfg = {"model": "svc", "hyperparams": {"class_weight": "balanced"}, "preprocessing": {"impute": "median", "scale": True},
-           "data": {"path": str(tmp / "train.csv"), "target_column": "y"}, "metric": "roc_auc",
-           "task": "classification", "seed": 42}
+    cfg = {
+        "model": "svc",
+        "hyperparams": {"class_weight": "balanced"},
+        "preprocessing": {"impute": "median", "scale": True},
+        "data": {"path": str(tmp / "train.csv"), "target_column": "y"},
+        "metric": "roc_auc",
+        "task": "classification",
+        "seed": 42,
+    }
     (tmp / "train_config.json").write_text(json.dumps(cfg), encoding="utf-8")
     py = [sys.executable, "-m"]
     subprocess.run([*py, "automl_agent.scripts.train", "--config", str(tmp / "train_config.json"),
@@ -84,8 +91,15 @@ def main():
     probe = ("import joblib, numpy as np, sys; m = joblib.load(sys.argv[1]); x = np.loadtxt(sys.argv[2], "
              "delimiter=',', skiprows=1); print(type(m.steps[-1][1]).__module__, len(m.predict(x)), "
              "m.predict_proba(x).shape)")
-    out = subprocess.run([sys.executable, "-c", probe, str(tmp / "model.joblib"), str(tmp / "test.csv")],
-                         check=True, capture_output=True, text=True, cwd=tmp).stdout.split()
+    probe_env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    out = subprocess.run(
+        [sys.executable, "-c", probe, str(tmp / "model.joblib"), str(tmp / "test.csv")],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=tmp,
+        env=probe_env,
+    ).stdout.split()
     assert out[0] == "automl_agent.estimators" and out[1] == str(len(y_test)), out
     print("saved model in another process:", " ".join(out))
     print("test_calibrated_svc: OK")

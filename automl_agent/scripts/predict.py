@@ -195,8 +195,15 @@ def encode_batch_labels(series: Any, schema: dict[str, Any]) -> tuple[Any, Any, 
             "this schema records no class list, so the batch's labels cannot be coded the way "
             "the model's outputs were. Scoring would compare two different numberings."
         )
-    # As text, so 1 and "1" match.
-    lookup = {str(label): index for index, label in enumerate(classes)}
+    # As text, so 1 and "1" match; also accept "1.0" when a missing value turned an int column float.
+    lookup: dict[str, int] = {}
+    for index, label in enumerate(classes):
+        lookup[str(label)] = index
+        if isinstance(label, (int, float)) and not isinstance(label, bool):
+            numeric = float(label)
+            if numeric.is_integer():
+                lookup.setdefault(str(int(numeric)), index)
+                lookup.setdefault(f"{int(numeric)}.0", index)
     raw = series.astype("string")
     mapped = raw.map(lookup)
     blank = raw.isna().to_numpy()

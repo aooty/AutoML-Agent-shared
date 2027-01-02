@@ -137,7 +137,7 @@ _PIPELINE_SPEC = (
     "`scale`, `missing_indicator` and `missing_count`, and a step this list does not name is "
     "dropped with a reason. "
     "A step's `columns` are the card's column names; absent means every column. `impute` also "
-    'takes `groups` — `{"columns": [...], "strategy": "constant", "indicator": false}` — so the '
+    'takes `groups` — `{"columns": [...], "strategy": "constant", "fill_value": 0}` — so the '
     "columns whose imputation differs are named and the rest take the step's own `strategy`. "
     "`interactions` is degree-2 pairwise products appended to their inputs; there are no "
     "squares, and over 50 input columns it is declined rather than expanded. Whatever ran comes "
@@ -516,10 +516,10 @@ def describe(task: str | None = None, *, cut: bool = True) -> str:
         tail = CUT_TAILS.get(item) if cut else None
         lines.append(f"- {item} {tail}" if tail else f"- {item}")
     lines += ["", "### The executor will not do", ""]
-    for item in CANNOT:
-        if (task or TASK_CLASSIFICATION) not in item.tasks:
+    for capability in CANNOT:
+        if (task or TASK_CLASSIFICATION) not in capability.tasks:
             continue
-        lines.append(f"- **{item.summary}** Instead: {item.instead}.")
+        lines.append(f"- **{capability.summary}** Instead: {capability.instead}.")
     lines += [
         "",
         "Do not build a plan on anything in the second list. A plan that assumes it "

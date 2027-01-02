@@ -109,7 +109,9 @@ NOISE_FLOOR_SOURCE = "docs/REPEATS.md (낡은 프롬프트·낡은 바에서 잰
 
 # Refit floor measured on private data; bigger moves leave scope.
 REFIT_TOLERANCE = 0.0026
-REFIT_TOLERANCE_SOURCE = "비공개 데이터에서 잰 xgboost 재적합 폭(이 저장소에서 재현할 수 없음, 이 경로에서는 처음 잽니다)"
+REFIT_TOLERANCE_SOURCE = (
+    "비공개 데이터에서 잰 xgboost 재적합 폭(이 저장소에서 재현할 수 없음, 이 경로에서는 처음 잽니다)"
+)
 
 # Resample seed, not run seed; one seed per file.
 RESAMPLE_SEED = JUDGED_SEED

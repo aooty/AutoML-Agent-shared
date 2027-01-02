@@ -37,6 +37,7 @@ def evaluate(state: AutoMLState, *, config: RunConfig) -> dict:
             # Applied values, so the best config can be re-run.
             "hyperparams": effective_hyperparams(state),
             "preprocessing": dict(result.get("applied_preprocessing") or {}),
+            "applied_pipeline": list(result.get("applied_pipeline") or []),
             "metric": metric,
             "score": score,
             "metrics": dict(result.get("metrics") or {}),
